@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "veil",
+  "name": "Veil",
+  "version": "2.0.0",
+  "author": "fbnmtz",
+  "description": "Veil — a personalizable lock screen with models, widgets, original qylock artwork and an integrated bar panel.",
+  "omarchy": {
+    "capabilities": [
+      "authentication"
+    ],
+    "clonedFrom": "omarchy.lock"
+  },
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Veil",
+    "description": "Configure the Veil lock screen from the bar",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

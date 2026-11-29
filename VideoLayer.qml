@@ -1,0 +1,120 @@
+import QtQuick
+import QtQuick.Effects
+import QtMultimedia
+import Quickshell
+import Quickshell.Io
+import qs.Commons
+import qs.Ui
+
+// Still wallpaper by default. When the user picks `source: "video"`, a muted,
+// looping video plays inside the lock surface itself — the desktop underneath
+// is hidden by the session lock, so nothing below can be used as a backdrop.
+Item {
+  id: root
+
+  property bool active: false
+  property var config: null
+  property bool qylockActive: false
+  property string imagePath: ""
+  property string posterPath: ""
+  property int imageVersion: 0
+  property string versionPrefix: "v"
+  property size decodeSize: Qt.size(0, 0)
+
+  property string videoPath: ""
+  readonly property string videoScript: Quickshell.env("HOME") + "/.config/omarchy/plugins/veil/video-path.sh"
+  readonly property bool wantsVideo: root.config && root.config.background.source === "video" && !root.qylockActive && !Style.reduceMotion
+
+  readonly property real blurAmount: {
+    var value = root.config ? Number(root.config.background.blur || 0) : 0;
+    return isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
+  }
+
+  onActiveChanged: {
+    if (root.active) {
+      root.videoPath = "";
+      if (root.wantsVideo)
+        videoProc.running = true;
+    } else {
+      player.stop();
+    }
+  }
+
+  onWantsVideoChanged: {
+    if (!root.active)
+      return;
+    if (root.wantsVideo) {
+      if (!videoProc.running)
+        videoProc.running = true;
+    } else {
+      player.stop();
+      root.videoPath = "";
+    }
+  }
+
+  function playIfReady() {
+    if (!root.active || !root.wantsVideo || root.videoPath.length === 0)
+      return;
+    player.source = Util.fileUrl(root.videoPath);
+    player.play();
+  }
+
+  BackgroundMedia {
+    id: poster
+    objectName: "lockWallpaper"
+    anchors.fill: parent
+    path: root.active ? ((Util.isVideoPath(root.imagePath) ? root.posterPath : root.imagePath)) : ""
+    version: root.imageVersion
+    versionPrefix: root.versionPrefix
+    cached: true
+    constrainDecode: true
+    decodeSize: root.decodeSize.width > 0 && root.decodeSize.height > 0 ? root.decodeSize : Qt.size(width, height)
+    visible: !player.visible
+  }
+
+  MultiEffect {
+    anchors.fill: poster
+    source: poster
+    visible: poster.visible && root.blurAmount > 0
+    autoPaddingEnabled: false
+    blurEnabled: true
+    blur: root.blurAmount
+    blurMax: 64
+    blurMultiplier: 1.2
+  }
+
+  Video {
+    id: player
+    anchors.fill: parent
+    fillMode: VideoOutput.PreserveAspectCrop
+    autoPlay: false
+    loops: MediaPlayer.Infinite
+    muted: true
+    visible: root.active && root.wantsVideo && root.videoPath.length > 0 && error === MediaPlayer.NoError
+    onErrorChanged: {
+      if (error !== MediaPlayer.NoError) {
+        console.warn("veil: could not play lock video", String(source), error);
+        stop();
+      }
+    }
+  }
+
+  Process {
+    id: videoProc
+    property string kind: root.config ? String(root.config.background.videoKind || "intro") : "intro"
+    property string index: root.config ? String(root.config.background.videoIndex || 0) : "0"
+    property string explicitPath: root.config ? String(root.config.background.videoPath || "") : ""
+    command: [root.videoScript, kind, index, explicitPath]
+
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var line = String(text || "").trim();
+        if (line.length === 0)
+          return;
+        root.videoPath = line;
+        playIfReady();
+      }
+    }
+  }
+}
