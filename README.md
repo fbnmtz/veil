@@ -2,9 +2,38 @@
 
 [Português](README.pt-BR.md)
 
+![Veil lock screen and settings panel](preview.png)
+
 Veil is a clone of the `omarchy.lock` plugin with layout models, configurable widgets and a video background. The bar settings panel is part of the same plugin: enabling `veil` gives you both. Nothing here touches `/usr/share/omarchy`; authentication (PAM / fingerprint / `WlSessionLock`) stays exactly as upstream.
 
 The `qy-*` models are adaptations of layouts from the [qylock](https://github.com/Darkkal44/qylock) project, by [Darkkal44](https://github.com/Darkkal44). No upstream QML or authentication code was copied; the original backgrounds are bundled as an option, with credits and license in [`CREDITS.md`](CREDITS.md).
+
+- **Plugin ID:** `veil`
+- **Kinds:** `service` (lock) and `bar-widget` (settings panel)
+- **Config:** `~/.config/omarchy/lock.json` — the only file this plugin writes
+
+## Requirements
+
+- Omarchy with the Quickshell-based Quattro shell and Hyprland.
+- `bash` and `python3`, plus the Omarchy helpers already on `PATH`: `omarchy`, `omarchy-shell`, `omarchy-weather-status`, `omarchy-system-stats` and `omarchy-system-wake`.
+- Optional: `curl` and network access for the Frankfurter currency widget and wttr.in weather; QtMultimedia for theme intro/loop videos. The remaining widgets read local sources (`/proc`, `df`, UPower).
+- No root and no sudo or pkexec is required; PAM, fingerprint setup and `WlSessionLock` are untouched. Nothing is installed outside this plugin folder and `lock.json`.
+
+## Install
+
+```bash
+omarchy plugin add https://github.com/fbnmtz/veil.git --enable
+```
+
+Or manually:
+
+```bash
+git clone https://github.com/fbnmtz/veil.git ~/.config/omarchy/plugins/veil
+omarchy-shell shell rescanPlugins
+omarchy plugin enable veil --section right
+```
+
+Validate the folder at any time with `omarchy plugin validate ~/.config/omarchy/plugins/veil`. Because the manifest declares `omarchy.clonedFrom: "omarchy.lock"`, calls aimed at the stock lock are routed to Veil while it is enabled.
 
 ## Files
 
@@ -319,12 +348,25 @@ The original `omarchy.lock` hardcoded this delay to **5 s** and offered no setti
 >
 > 150 s to the screensaver and 300 s to lock, before the plugin's timer starts.
 
-## Test / revert
+## Test / preview
 
 ```bash
 omarchy shell lock preview          # preview without locking the session
 omarchy shell lock hidePreview
 omarchy shell lock status           # shows configPath and configModel
 omarchy restart shell               # only after editing the plugin's QML
-omarchy plugin remove veil --yes    # restores the original omarchy.lock
 ```
+
+## Remove
+
+```bash
+omarchy plugin remove veil --yes
+```
+
+This disables the plugin, removes the checkout and restores the stock `omarchy.lock` because of `omarchy.clonedFrom`. Your `~/.config/omarchy/lock.json` is left in place; delete it yourself if you want to return to the original defaults.
+
+## Origin & license
+
+Veil's own code is MIT licensed — see [`LICENSE`](LICENSE). It is derived from Omarchy's `omarchy.lock` (MIT, © David Heinemeier Hansson); the upstream notice is preserved in `LICENSE`.
+
+The `qy-*` layouts and the optional backgrounds in `backgrounds/qylock/` come from [qylock](https://github.com/Darkkal44/qylock) and are licensed under GNU GPL v3 (full text in [`LICENSE.qylock`](LICENSE.qylock)). Some bundled images have additional provenance, documented in [`CREDITS.md`](CREDITS.md). Those assets are not relicensed as MIT.

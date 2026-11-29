@@ -1,0 +1,13 @@
+# editor / OS noise
+*.bak
+*.orig
+*.swp
+*~
+.DS_Store
+
+# local scratch
+*.tmp
+
+# Python bytecode from lockctl.py
+__pycache__/
+*.pyc
