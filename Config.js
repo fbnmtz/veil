@@ -1,5 +1,5 @@
 // Mirrors the defaults accepted by lockctl.py. The panel watches lock.json
-// with Commons.WatchedFile, so nothing here ever writes the file: writes go
+// with Quickshell.Io.FileView, so nothing here ever writes the file: writes go
 // through lockctl.py, which validates every key before touching the config.
 
 function isObject(value) {

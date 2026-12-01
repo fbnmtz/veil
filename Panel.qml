@@ -46,9 +46,13 @@ Panel {
 
   // One source of truth: edits from this panel, from the lock plugin and from
   // a hand-edited JSON all land on the same watched file.
-  readonly property Commons.WatchedFile configFile: Commons.WatchedFile {
+  readonly property FileView configFile: FileView {
+    id: configFileWatcher
     path: root.configPath
-    onTextChanged: root.reload()
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.reload()
+    onFileChanged: configFileWatcher.reload()
   }
 
   readonly property string model: String(root.cfg.model || "minimal")
@@ -150,7 +154,7 @@ Panel {
 
   function reload() {
     var parsed = {};
-    var text = String(configFile.text || "");
+    var text = String(configFile.text() || "");
 
     if (text.trim().length > 0) {
       try {

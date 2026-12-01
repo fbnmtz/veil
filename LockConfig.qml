@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import qs.Commons as Commons
 import "Presets.js" as Presets
 
@@ -29,14 +30,18 @@ QtObject {
   readonly property int blankAfterMs: root.blankAfterSeconds * 1000
   readonly property bool blankEnabled: root.blankAfterSeconds > 0
 
-  readonly property Commons.WatchedFile configFile: Commons.WatchedFile {
+  readonly property FileView configFile: FileView {
+    id: configFileWatcher
     path: root.path
-    onTextChanged: root.reload()
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.reload()
+    onFileChanged: configFileWatcher.reload()
   }
 
   function reload() {
     var parsed = {};
-    var text = String(configFile.text || "");
+    var text = String(configFile.text() || "");
 
     if (text.trim().length > 0) {
       try {

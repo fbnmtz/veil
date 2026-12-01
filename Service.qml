@@ -600,7 +600,6 @@ Item {
         backgroundPath: root.backgroundPath
         videoPosterPath: root.videoPosterPath
         backgroundVersion: wallpaperRequest.version
-        backgroundVersionPrefix: wallpaperRequest.versionPrefix
         wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
         fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
         fingerprintUnavailable: root.fingerprintUnavailable
@@ -657,7 +656,6 @@ Item {
       backgroundPath: root.backgroundPath
       videoPosterPath: root.videoPosterPath
       backgroundVersion: wallpaperRequest.version
-      backgroundVersionPrefix: wallpaperRequest.versionPrefix
       wallpaperDecodeSize: Qt.size(wallpaperRequest.width, wallpaperRequest.height)
       fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
       fingerprintUnavailable: root.fingerprintUnavailable
@@ -738,7 +736,7 @@ Item {
     return root.shell ? root.shell.serviceFor("omarchy.background") : null;
   }
   readonly property string lockWallpaperPath: videoBackground ? videoPosterPath : backgroundPath
-  readonly property string lockWallpaperUrl: lockWallpaperPath && !Util.isVideoPath(lockWallpaperPath) ? Util.fileUrl(lockWallpaperPath) + "?lockv=" + backgroundVersion : ""
+  readonly property string lockWallpaperUrl: lockWallpaperPath && !Util.isVideoPath(lockWallpaperPath) ? Util.fileUrl(lockWallpaperPath) + (backgroundVersion ? "?v=" + backgroundVersion : "") : ""
 
   Connections {
     target: root.backgroundService
@@ -770,7 +768,6 @@ Item {
     if (entry) {
       return {
         version: entry.version,
-        versionPrefix: "v",
         width: entry.width,
         height: entry.height,
         shared: true
@@ -778,7 +775,6 @@ Item {
     }
     return {
       version: backgroundVersion,
-      versionPrefix: "lockv",
       width: fallbackWidth,
       height: fallbackHeight,
       shared: false

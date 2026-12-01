@@ -78,7 +78,7 @@ def read_config(path: Path) -> dict:
 
 
 def write_config(path: Path, data: dict) -> None:
-    # In-place write (like omarchy-weather-location): the shell's WatchedFile
+    # In-place write (like omarchy-weather-location): the shell's FileView
     # follows this file and hot reloads the lock on every change.
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8") as handle:

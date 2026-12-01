@@ -11,7 +11,6 @@ Item {
   property string backgroundPath: ""
   property string videoPosterPath: ""
   property int backgroundVersion: 0
-  property string backgroundVersionPrefix: "v"
   property size wallpaperDecodeSize: Qt.size(0, 0)
   property bool fingerprintConfigured: false
   property bool fingerprintUnavailable: false
@@ -142,7 +141,6 @@ Item {
       imagePath: root.qylockImagePath.length > 0 ? root.qylockImagePath : root.backgroundPath
       posterPath: root.videoPosterPath
       imageVersion: root.qylockImagePath.length > 0 ? 0 : root.backgroundVersion
-      versionPrefix: root.backgroundVersionPrefix
       decodeSize: root.wallpaperDecodeSize
     }
 

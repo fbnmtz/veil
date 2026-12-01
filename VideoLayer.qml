@@ -18,7 +18,6 @@ Item {
   property string imagePath: ""
   property string posterPath: ""
   property int imageVersion: 0
-  property string versionPrefix: "v"
   property size decodeSize: Qt.size(0, 0)
 
   property string videoPath: ""
@@ -65,7 +64,6 @@ Item {
     anchors.fill: parent
     path: root.active ? ((Util.isVideoPath(root.imagePath) ? root.posterPath : root.imagePath)) : ""
     version: root.imageVersion
-    versionPrefix: root.versionPrefix
     cached: true
     constrainDecode: true
     decodeSize: root.decodeSize.width > 0 && root.decodeSize.height > 0 ? root.decodeSize : Qt.size(width, height)

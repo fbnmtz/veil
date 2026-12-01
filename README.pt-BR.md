@@ -57,7 +57,7 @@ Edite:
 nano ~/.config/omarchy/lock.json
 ```
 
-A mudança é aplicada **sem reiniciar o shell**: `LockConfig.qml` usa `WatchedFile`. Se o JSON estiver inválido, os defaults são usados e um aviso vai para o journal. Alterações no código QML do plugin exigem `omarchy restart shell` (o plugin é `keepLoaded`).
+A mudança é aplicada **sem reiniciar o shell**: `LockConfig.qml` usa `Quickshell.Io.FileView`. Se o JSON estiver inválido, os defaults são usados e um aviso vai para o journal. Alterações no código QML do plugin exigem `omarchy restart shell` (o plugin é `keepLoaded`).
 
 Exemplo completo:
 

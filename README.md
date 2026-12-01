@@ -57,7 +57,7 @@ Edit:
 nano ~/.config/omarchy/lock.json
 ```
 
-Changes apply **without restarting the shell**: `LockConfig.qml` uses `WatchedFile`. If the JSON is invalid, the defaults are used and a warning goes to the journal. Changes to the plugin's QML require `omarchy restart shell` (the plugin is `keepLoaded`).
+Changes apply **without restarting the shell**: `LockConfig.qml` uses `Quickshell.Io.FileView`. If the JSON is invalid, the defaults are used and a warning goes to the journal. Changes to the plugin's QML require `omarchy restart shell` (the plugin is `keepLoaded`).
 
 Full example:
 
