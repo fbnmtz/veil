@@ -91,7 +91,7 @@ Item {
     visible: root.active && root.wantsVideo && root.videoPath.length > 0 && error === MediaPlayer.NoError
     onErrorChanged: {
       if (error !== MediaPlayer.NoError) {
-        console.warn("veil: could not play lock video", String(source), error);
+        console.warn("veil: could not play lock video", String(source), error, String(errorString));
         stop();
       }
     }

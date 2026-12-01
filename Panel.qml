@@ -63,6 +63,94 @@ Panel {
   readonly property string videoKind: String(root.setting("background", "videoKind", "intro"))
   readonly property int videoIndex: Number(root.setting("background", "videoIndex", 0))
   readonly property string videoPath: String(root.setting("background", "videoPath", ""))
+  readonly property string videoScript: Quickshell.env("HOME") + "/.config/omarchy/plugins/veil/video-path.sh"
+  property string selectedVideoName: ""
+
+  Process {
+    id: selectedVideoProc
+    command: [root.videoScript, root.videoKind, String(root.videoIndex), root.videoPath]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var path = String(text || "").trim();
+        var parts = path.split("/");
+        root.selectedVideoName = parts.length > 0 ? parts[parts.length - 1] : "";
+      }
+    }
+  }
+  readonly property string backgroundImagePath: String(root.setting("background", "imagePath", ""))
+  readonly property real blur: Number(root.setting("background", "blur", 0))
+
+  readonly property string themeBackgroundsDir: root.stateHome + "/omarchy/current/theme/backgrounds"
+  property var themeImageOptions: []
+  property var introVideoOptions: []
+
+  Process {
+    id: themeImagesProc
+    command: ["bash", "-c", "find \"$1\" -maxdepth 1 -type f \\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \\) -printf '%f\\n' 2>/dev/null | sort", "bash", root.themeBackgroundsDir]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var lines = String(text || "").split("\\n");
+        var opts = [{ value: "", label: strings.t("background.currentImage") }];
+        for (var i = 0; i < lines.length; i++) {
+          var name = lines[i].trim();
+          if (name.length === 0)
+            continue;
+          opts.push({ value: root.themeBackgroundsDir + "/" + name, label: name });
+        }
+        root.themeImageOptions = opts;
+      }
+    }
+  }
+
+  Process {
+    id: introVideosProc
+    command: ["bash", "-c", "find \"$1/intros\" -maxdepth 1 -type f \\( -iname '*.mp4' -o -iname '*.webm' -o -iname '*.mkv' -o -iname '*.mov' \\) -printf '%f\\n' 2>/dev/null | sort", "bash", root.themeBackgroundsDir]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var lines = String(text || "").split("\\n");
+        var opts = [];
+        for (var i = 0; i < lines.length; i++) {
+          var name = lines[i].trim();
+          if (name.length === 0)
+            continue;
+          opts.push({ value: String(i), label: name });
+        }
+        root.introVideoOptions = opts;
+      }
+    }
+  }
+
+  readonly property string stateHome: Quickshell.env("HOME") + "/.local/state"
+  readonly property string themeNamePath: root.stateHome + "/omarchy/current/theme.name"
+  readonly property string backgroundLinkPath: root.stateHome + "/omarchy/current/background"
+
+  property string themeName: ""
+  property string selectedImageName: ""
+
+  readonly property FileView themeNameFile: FileView {
+    id: themeNameFile
+    path: root.themeNamePath
+    watchChanges: true
+    printErrors: false
+    onLoaded: root.themeName = String(text()).trim()
+    onFileChanged: themeNameFile.reload()
+  }
+
+  Process {
+    id: backgroundLinkProc
+    command: ["readlink", "-f", root.backgroundLinkPath]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var path = String(text || "").trim();
+        var parts = path.split("/");
+        root.selectedImageName = parts.length > 0 ? parts[parts.length - 1] : "";
+      }
+    }
+  }
   readonly property bool animationsEnabled: root.setting("animations", "enabled", true) === true
   readonly property bool glintEnabled: root.setting("animations", "glint", true) === true
   readonly property bool scrimEnabled: root.setting("background", "scrim", true) === true
@@ -298,7 +386,39 @@ Panel {
     }
   }
 
-  Component.onCompleted: root.reload()
+  onThemeNameChanged: {
+    if (!backgroundLinkProc.running)
+      backgroundLinkProc.running = true;
+    if (!themeImagesProc.running)
+      themeImagesProc.running = true;
+    if (!introVideosProc.running)
+      introVideosProc.running = true;
+  }
+
+  onVideoKindChanged: {
+    if (!selectedVideoProc.running)
+      selectedVideoProc.running = true;
+  }
+  onVideoIndexChanged: {
+    if (!selectedVideoProc.running)
+      selectedVideoProc.running = true;
+  }
+  onVideoPathChanged: {
+    if (!selectedVideoProc.running)
+      selectedVideoProc.running = true;
+  }
+
+  Component.onCompleted: {
+    root.reload();
+    if (!backgroundLinkProc.running)
+      backgroundLinkProc.running = true;
+    if (!themeImagesProc.running)
+      themeImagesProc.running = true;
+    if (!introVideosProc.running)
+      introVideosProc.running = true;
+    if (!selectedVideoProc.running)
+      selectedVideoProc.running = true;
+  }
 
   // Panel.qml's own IPC helper is disabled above so this one can expose the
   // settings actions too, the way the built-in panels do.
@@ -436,7 +556,7 @@ Panel {
             width: parent.width
             title: strings.t("hero.title")
             meta: strings.t("hero.meta")
-            detail: strings.t("hero.currentTheme") + " · " + root.model.toUpperCase()
+            detail: ""
             iconComponent: Component {
               Item {
                 width: Style.space(44)
@@ -473,14 +593,6 @@ Panel {
                 }
 
                 PanelActionButton {
-                  iconText: "󰈉"
-                  tooltipText: strings.t("action.hidePreview")
-                  fontFamily: Style.font.family
-                  foreground: Commons.Color.popups.text
-                  onClicked: root.hidePreview()
-                }
-
-                PanelActionButton {
                   iconText: "󰑐"
                   tooltipText: strings.t("action.reload")
                   fontFamily: Style.font.family
@@ -497,6 +609,16 @@ Panel {
                 }
               }
             }
+          }
+
+          Text {
+            width: parent.width
+            wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
+            text: strings.t("hero.currentTheme") + ": " + (root.themeName.length > 0 ? root.themeName : "?") + "  ·  " + (root.selectedImageName.length > 0 ? root.selectedImageName : "?") + "  ·  " + root.model.toUpperCase()
+            color: Qt.darker(Commons.Color.popups.text, 1.35)
+            font.family: Style.font.family
+            font.pixelSize: Style.font.bodySmall
           }
 
           PanelSeparator {
@@ -650,6 +772,64 @@ Panel {
 
                 Column {
                   width: parent.width
+                  visible: root.backgroundSource === "theme"
+                  spacing: Style.space(8)
+
+                  PanelSectionHeader {
+                    width: parent.width
+                    text: strings.t("background.image")
+                  }
+
+                  Dropdown {
+                    width: parent.width
+                    showLabel: false
+                    label: strings.t("background.image")
+                    value: root.backgroundImagePath
+                    options: root.themeImageOptions
+                    fontFamily: Style.font.family
+                    onChanged: function (next) {
+                      root.setValue("background.imagePath", next);
+                    }
+                  }
+
+                  Image {
+                    width: parent.width
+                    height: Style.space(120)
+                    fillMode: Image.PreserveAspectCrop
+                    source: root.backgroundImagePath.length > 0 ? Commons.Util.fileUrl(root.backgroundImagePath) : Commons.Util.fileUrl(root.stateHome + "/omarchy/current/background")
+                    visible: source !== ""
+                  }
+
+                  Column {
+                    width: parent.width
+                    spacing: Style.spacing.xs
+
+                    Text {
+                      textFormat: Text.PlainText
+                      width: parent.width
+                      text: strings.t("motion.blur") + " · " + Commons.I18n.formatNumber(Math.round(blurSlider.liveValue * 100)) + "%"
+                      color: Qt.darker(Commons.Color.popups.text, 1.35)
+                      font.family: Style.font.family
+                      font.pixelSize: Style.font.bodySmall
+                    }
+
+                    PanelSlider {
+                      id: blurSlider
+                      width: parent.width
+                      bar: root.bar
+                      value: root.blur
+                      minimum: 0
+                      maximum: 1
+                      step: 0.05
+                      onReleased: function (next) {
+                        root.setValue("background.blur", Math.round(next * 100) / 100);
+                      }
+                    }
+                  }
+                }
+
+                Column {
+                  width: parent.width
                   visible: root.backgroundSource === "video"
                   spacing: Style.space(8)
 
@@ -681,6 +861,30 @@ Panel {
                     onChanged: function (next) {
                       root.setValue("background.videoKind", next);
                     }
+                  }
+
+                  Dropdown {
+                    width: parent.width
+                    visible: root.videoKind === "intro" && root.introVideoOptions.length > 0
+                    showLabel: false
+                    label: strings.t("video.file")
+                    value: String(root.videoIndex)
+                    options: root.introVideoOptions
+                    fontFamily: Style.font.family
+                    onChanged: function (next) {
+                      root.setValue("background.videoIndex", Number(next));
+                    }
+                  }
+
+                  Text {
+                    textFormat: Text.PlainText
+                    width: parent.width
+                    visible: root.backgroundSource === "video" && root.selectedVideoName.length > 0
+                    text: strings.t("video.selected") + ": " + root.selectedVideoName
+                    color: Qt.darker(Commons.Color.popups.text, 1.35)
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.bodySmall
+                    elide: Text.ElideMiddle
                   }
 
                   NumberField {

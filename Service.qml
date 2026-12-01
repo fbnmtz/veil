@@ -75,6 +75,7 @@ Item {
   Connections {
     target: lockConfig
     function onDataChanged() {
+      root.refreshBackground();
       if (!root.currentlyLocked() || !root.blankTimerEnabled) {
         idleBlankTimer.stop();
         return;
@@ -182,6 +183,17 @@ Item {
   }
 
   function refreshBackground() {
+    var selected = lockConfig.background && lockConfig.background.imagePath ? String(lockConfig.background.imagePath) : "";
+    if (selected.length > 0) {
+      if (selected !== root.backgroundPath) {
+        root.videoPosterPath = "";
+        root.backgroundPath = selected;
+        root.backgroundSignature = selected;
+        root.backgroundVersion += 1;
+      }
+      root.refreshPoster();
+      return;
+    }
     if (!readlinkProc.running)
       readlinkProc.running = true;
   }
