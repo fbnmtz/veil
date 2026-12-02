@@ -14,7 +14,6 @@ Item {
 
   property bool active: false
   property var config: null
-  property bool qylockActive: false
   property string imagePath: ""
   property string posterPath: ""
   property int imageVersion: 0
@@ -22,7 +21,7 @@ Item {
 
   property string videoPath: ""
   readonly property string videoScript: Quickshell.env("HOME") + "/.config/omarchy/plugins/veil/video-path.sh"
-  readonly property bool wantsVideo: root.config && root.config.background.source === "video" && !root.qylockActive && !Style.reduceMotion
+  readonly property bool wantsVideo: root.config && root.config.background.source === "video" && !Style.reduceMotion
 
   readonly property real blurAmount: {
     var value = root.config ? Number(root.config.background.blur || 0) : 0;

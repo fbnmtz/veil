@@ -12,7 +12,6 @@ import sys
 from pathlib import Path
 
 DEFAULTS = {
-    "model": "minimal",
     "background": {
         "source": "theme",
         "videoKind": "intro",
@@ -23,7 +22,19 @@ DEFAULTS = {
         "dim": 0.35,
         "scrim": True,
         "animation": "glint",
-        "qylockArt": False,
+    },
+    "password": {
+        "style": "outline",
+        "width": 381,
+        "height": 67,
+        "radius": -1,
+        "borderWidth": 3,
+        "padding": 18,
+        "background": "",
+        "borderColor": "",
+        "textColor": "",
+        "placeholderColor": "",
+        "fontScale": 1.0,
     },
     "animations": {"enabled": True, "glint": True, "fade": 220},
     "clock": {"seconds": False},
@@ -31,22 +42,9 @@ DEFAULTS = {
     "currency": {"from": "USD", "to": "BRL"},
 }
 
-MODELS = {
-    "minimal",
-    "classic",
-    "dashboard",
-    "cinema",
-    "status",
-    "qy-material-you",
-    "qy-girl-pillow",
-    "qy-women-umbrella",
-    "qy-man-bicycle",
-    "qy-field",
-    "qy-nothing",
-    "qy-nier-automata",
-    "qy-windows7",
-}
+# No pre-configured "models". The user picks the background and widgets.
 SOURCES = {"theme", "video"}
+PASSWORD_STYLES = {"outline", "filled", "underline", "minimal", "pill", "glass"}
 VIDEO_KINDS = {"intro", "loop", "file"}
 ANIMATIONS = {"glint", "none"}
 WIDGET_TYPES = {
@@ -144,8 +142,15 @@ def as_color(value):
     return value
 
 
+def as_color_or_empty(value):
+    # "" = follow the theme; otherwise a #RGB/#RRGGBB/#AARRGGBB color.
+    if value == "":
+        return ""
+    return as_color(value)
+
+
 def as_widgets(value):
-    # None removes the override, so the active model's preset takes over again.
+    # None removes the override, so the default widgets take over again.
     if value is None:
         return None
     if not isinstance(value, list) or len(value) > 32:
@@ -186,7 +191,6 @@ def as_widgets(value):
 
 
 VALIDATORS = {
-    "model": lambda v: as_enum(v, MODELS),
     "background.source": lambda v: as_enum(v, SOURCES),
     "background.videoKind": lambda v: as_enum(v, VIDEO_KINDS),
     "background.videoIndex": lambda v: as_int(v, 0, 99),
@@ -196,7 +200,18 @@ VALIDATORS = {
     "background.dim": lambda v: as_float(v),
     "background.scrim": as_bool,
     "background.animation": lambda v: as_enum(v, ANIMATIONS),
-    "background.qylockArt": as_bool,
+    # Password input box.
+    "password.style": lambda v: as_enum(v, PASSWORD_STYLES),
+    "password.width": lambda v: as_int(v, 200, 1200),
+    "password.height": lambda v: as_int(v, 32, 200),
+    "password.radius": lambda v: as_int(v, -1, 200),
+    "password.borderWidth": lambda v: as_int(v, -1, 12),
+    "password.padding": lambda v: as_int(v, 0, 60),
+    "password.background": as_color_or_empty,
+    "password.borderColor": as_color_or_empty,
+    "password.textColor": as_color_or_empty,
+    "password.placeholderColor": as_color_or_empty,
+    "password.fontScale": lambda v: as_float(v, 0.5, 2.0),
     "animations.enabled": as_bool,
     "animations.glint": as_bool,
     "animations.fade": lambda v: as_int(v, 0, 2000),
@@ -219,20 +234,9 @@ def merge(base: dict, override: dict) -> dict:
     return result
 
 
-def is_qylock_model(model) -> bool:
-    return isinstance(model, str) and model.startswith("qy-")
-
-
 def effective_config(data: dict, saved: dict) -> dict:
-    """The config as the lock sees it, including the qylock artwork default."""
-    result = merge(DEFAULTS, data)
-    saved_background = saved.get("background") if isinstance(saved, dict) else None
-    explicitly_set = isinstance(saved_background, dict) and "qylockArt" in saved_background
-    if is_qylock_model(result.get("model")) and not explicitly_set:
-        background = dict(result.get("background") or {})
-        background["qylockArt"] = True
-        result["background"] = background
-    return result
+    """The config as the lock sees it."""
+    return merge(DEFAULTS, data)
 
 
 def main(argv) -> int:
@@ -263,7 +267,7 @@ def main(argv) -> int:
     section, _, field = key.partition(".")
     if value is None:
         # Only the widgets override uses None, to hand control back to the
-        # active model's preset.
+        # default widgets.
         if field:
             group = dict(data.get(section) or {})
             group.pop(field, None)
@@ -276,13 +280,6 @@ def main(argv) -> int:
         data[section] = group
     else:
         data[section] = value
-
-    # Picking a qylock model turns its artwork on; leaving for a normal model
-    # turns it off. An explicit background.qylockArt write still wins.
-    if key == "model":
-        background = dict(data.get("background") or {})
-        background["qylockArt"] = is_qylock_model(value)
-        data["background"] = background
 
     try:
         write_config(path, data)

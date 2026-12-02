@@ -57,11 +57,10 @@ function isEnabled(entry) {
   return !!entry && entry.enabled !== false
 }
 
-// An explicit `widgets` array always wins; otherwise the active model's
-// preset supplies the starting point.
-function effective(config, model, preset) {
+// An explicit `widgets` array always wins; otherwise the default set.
+function effective(config, preset) {
   if (config && Array.isArray(config.widgets)) return cloneList(config.widgets)
-  return cloneList(preset(model))
+  return cloneList(typeof preset === "function" ? preset() : (preset || []))
 }
 
 function withPatch(list, type, preset, patch) {
@@ -69,7 +68,8 @@ function withPatch(list, type, preset, patch) {
   var entry = find(out, type)
 
   if (!entry) {
-    var base = find(preset, type)
+    var baseList = typeof preset === "function" ? preset() : (preset || [])
+    var base = find(baseList, type)
     entry = base ? cloneEntry(base) : {
       id: type,
       type: type,

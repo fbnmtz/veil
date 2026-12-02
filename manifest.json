@@ -5,7 +5,7 @@
   "version": "2.0.0",
   "author": "fbnmtz",
   "license": "MIT",
-  "description": "Veil — a personalizable lock screen with models, widgets, original qylock artwork and an integrated bar panel.",
+  "description": "Veil — a customizable lock screen: pick the theme background (image or intro/loop/file video), choose your widgets, and style the password input.",
   "omarchy": {
     "capabilities": [
       "authentication"

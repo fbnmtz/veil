@@ -1,6 +1,7 @@
 // Mirrors the defaults accepted by lockctl.py. The panel watches lock.json
 // with Quickshell.Io.FileView, so nothing here ever writes the file: writes go
 // through lockctl.py, which validates every key before touching the config.
+// No pre-configured "models"; user background + widgets + password style.
 
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value)
@@ -29,18 +30,29 @@ function merge(base, override) {
 
 function defaults() {
   return {
-    model: "minimal",
     background: {
       source: "theme",
+      imagePath: "",
       videoKind: "intro",
       videoIndex: 0,
       videoPath: "",
-      imagePath: "",
       blur: 0,
       dim: 0.35,
       scrim: true,
-      animation: "glint",
-      qylockArt: false
+      animation: "glint"
+    },
+    password: {
+      style: "outline",
+      width: 381,
+      height: 67,
+      radius: -1,
+      borderWidth: 3,
+      padding: 18,
+      background: "",
+      borderColor: "",
+      textColor: "",
+      placeholderColor: "",
+      fontScale: 1.0
     },
     animations: {
       enabled: true,

@@ -6,15 +6,17 @@ import "Presets.js" as Presets
 
 // User-editable lock screen configuration. The file is watched, so changes
 // show up on the next preview/lock without restarting the shell.
+// There are no pre-configured "models"; the user picks the background and the
+// widgets, and customizes the password input box.
 QtObject {
   id: root
 
   property string path: Quickshell.env("HOME") + "/.config/omarchy/lock.json"
   property var data: Presets.defaultConfig()
 
-  readonly property string model: String(root.data.model || "minimal")
   readonly property var widgets: root.data.widgets || []
   readonly property var background: root.data.background || {}
+  readonly property var password: root.data.password || {}
   readonly property var animations: root.data.animations || {}
   readonly property var clock: root.data.clock || {}
   readonly property var display: root.data.display || {}
@@ -53,17 +55,9 @@ QtObject {
     }
 
     var merged = Presets.merge(Presets.defaultConfig(), parsed);
-    // Changing only `model` should pick that model's widgets; an explicit
-    // `widgets` array always wins.
+    // An explicit `widgets` array always wins; otherwise the default set.
     if (!parsed.hasOwnProperty("widgets"))
-      merged.widgets = Presets.preset(merged.model);
-    // qy-* models ship with their own artwork, so the background switch is
-    // on unless the config explicitly opts out with qylockArt: false.
-    if (String(merged.model || "").indexOf("qy-") === 0) {
-      var savedBackground = parsed.background;
-      if (!savedBackground || !savedBackground.hasOwnProperty("qylockArt"))
-        merged.background.qylockArt = true;
-    }
+      merged.widgets = Presets.defaultWidgets();
     root.data = merged;
   }
 

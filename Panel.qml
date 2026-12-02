@@ -55,11 +55,7 @@ Panel {
     onFileChanged: configFileWatcher.reload()
   }
 
-  readonly property string model: String(root.cfg.model || "minimal")
   readonly property string backgroundSource: String(root.setting("background", "source", "theme"))
-  readonly property bool qylockModel: root.model.indexOf("qy-") === 0
-  // A qy-* model defaults to its own artwork; an explicit false still wins.
-  readonly property bool qylockArt: root.setting("background", "qylockArt", root.qylockModel) === true
   readonly property string videoKind: String(root.setting("background", "videoKind", "intro"))
   readonly property int videoIndex: Number(root.setting("background", "videoIndex", 0))
   readonly property string videoPath: String(root.setting("background", "videoPath", ""))
@@ -162,6 +158,26 @@ Panel {
   readonly property bool animationsEnabled: root.setting("animations", "enabled", true) === true
   readonly property bool glintEnabled: root.setting("animations", "glint", true) === true
   readonly property bool scrimEnabled: root.setting("background", "scrim", true) === true
+  // Password input box styling.
+  readonly property string passwordStyle: String(root.setting("password", "style", "outline"))
+  readonly property int passwordWidth: Number(root.setting("password", "width", 381))
+  readonly property int passwordHeight: Number(root.setting("password", "height", 67))
+  readonly property int passwordRadius: Number(root.setting("password", "radius", -1))
+  readonly property int passwordBorderWidth: Number(root.setting("password", "borderWidth", 3))
+  readonly property int passwordPadding: Number(root.setting("password", "padding", 18))
+  readonly property string passwordBackgroundColor: String(root.setting("password", "background", ""))
+  readonly property string passwordBorderColorValue: String(root.setting("password", "borderColor", ""))
+  readonly property string passwordTextColorValue: String(root.setting("password", "textColor", ""))
+  readonly property string passwordPlaceholderColorValue: String(root.setting("password", "placeholderColor", ""))
+  readonly property real passwordFontScale: Number(root.setting("password", "fontScale", 1))
+  readonly property var passwordStyleOptions: [
+    { value: "outline", label: strings.t("password.style.outline") },
+    { value: "filled", label: strings.t("password.style.filled") },
+    { value: "underline", label: strings.t("password.style.underline") },
+    { value: "minimal", label: strings.t("password.style.minimal") },
+    { value: "pill", label: strings.t("password.style.pill") },
+    { value: "glass", label: strings.t("password.style.glass") }
+  ]
   readonly property bool secondsEnabled: root.setting("clock", "seconds", false) === true
   readonly property real dim: Number(root.setting("background", "dim", 0.35))
   readonly property int fade: Number(root.setting("animations", "fade", 220))
@@ -264,43 +280,9 @@ Panel {
     root.cfg = Config.merge(Config.defaults(), parsed);
   }
 
-  function modelDescription(key) {
-    switch (key) {
-    case "classic":
-      return strings.t("model.classic.desc");
-    case "dashboard":
-      return strings.t("model.dashboard.desc");
-    case "cinema":
-      return strings.t("model.cinema.desc");
-    case "status":
-      return strings.t("model.status.desc");
-    case "qy-material-you":
-      return strings.t("model.qy-material-you.desc");
-    case "qy-girl-pillow":
-      return strings.t("model.qy-girl-pillow.desc");
-    case "qy-women-umbrella":
-      return strings.t("model.qy-women-umbrella.desc");
-    case "qy-man-bicycle":
-      return strings.t("model.qy-man-bicycle.desc");
-    case "qy-field":
-      return strings.t("model.qy-field.desc");
-    case "qy-nothing":
-      return strings.t("model.qy-nothing.desc");
-    case "qy-nier-automata":
-      return strings.t("model.qy-nier-automata.desc");
-    case "qy-windows7":
-      return strings.t("model.qy-windows7.desc");
-    default:
-      return strings.t("model.minimal.desc");
-    }
-  }
-
-  function modelCredit(key) {
-    return String(key).indexOf("qy-") === 0 ? strings.t("credit.qylock") : "";
-  }
 
   function effectiveWidgets() {
-    return Widgets.effective(root.cfg, root.model, Presets.preset);
+    return Widgets.effective(root.cfg, Presets.defaultWidgets);
   }
 
   function saveWidgets(list) {
@@ -315,15 +297,6 @@ Panel {
   // unexpected value into the lock config. Writes are queued because Process
   // cannot be restarted while it is still running.
   function setValue(key, value) {
-    // Picking a qylock theme turns on its original artwork by default;
-    // leaving for a normal model turns it back off. The user can still
-    // override the toggle afterwards.
-    if (key === "model") {
-      root.pendingWrites.push({
-        key: "background.qylockArt",
-        value: String(value).indexOf("qy-") === 0
-      });
-    }
     root.pendingWrites.push({
       key: key,
       value: value
@@ -492,9 +465,9 @@ Panel {
       var content = panel.loadedContent;
       if (!content)
         return "closed";
-      if (["type", "model", "widgets", "qylock", "appearance", "display"].indexOf(name) < 0)
+      if (["type", "widgets", "appearance", "display", "password"].indexOf(name) < 0)
         return "unknown";
-      content.activeTab = name === "model" ? "type" : name;
+      content.activeTab = name;
       if (content.panelFlick)
         content.panelFlick.contentY = 0;
       return "ok";
@@ -531,7 +504,7 @@ Panel {
       property alias pathField: pathField
       property alias blankField: blankField
       property alias panelFlick: flick
-      // Every settings group is a tab now, including model and background.
+      // Every settings group is a tab now, including background.
       property string activeTab: "type"
       implicitHeight: column.implicitHeight
       anchors.fill: parent
@@ -623,7 +596,7 @@ Panel {
             width: parent.width
             wrapMode: Text.WordWrap
             textFormat: Text.PlainText
-            text: strings.t("hero.currentTheme") + ": " + (root.themeName.length > 0 ? root.themeName : "?") + "  ·  " + (root.selectedImageName.length > 0 ? root.selectedImageName : "?") + "  ·  " + root.model.toUpperCase()
+            text: strings.t("hero.currentTheme") + ": " + (root.themeName.length > 0 ? root.themeName : "?") + "  ·  " + (root.selectedImageName.length > 0 ? root.selectedImageName : "?")
             color: Qt.darker(Commons.Color.popups.text, 1.35)
             font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
@@ -660,9 +633,9 @@ Panel {
                 icon: "󰍹"
               },
               {
-                value: "qylock",
-                label: strings.t("tab.qylock"),
-                icon: "󰨇"
+                value: "password",
+                label: strings.t("tab.password"),
+                icon: "󰌾"
               }
             ]
             value: keyCatcher.activeTab
@@ -681,70 +654,6 @@ Panel {
             visible: keyCatcher.activeTab === "type"
             spacing: Style.space(6)
 
-            PanelSectionHeader {
-              width: parent.width
-              text: strings.t("section.model")
-            }
-
-            Column {
-              width: parent.width
-              spacing: Style.space(6)
-
-              ButtonGroup {
-                width: parent.width
-                options: [
-                  {
-                    value: "minimal",
-                    label: strings.t("model.minimal"),
-                    icon: "󰌾"
-                  },
-                  {
-                    value: "classic",
-                    label: strings.t("model.classic"),
-                    icon: "󰍹"
-                  },
-                  {
-                    value: "dashboard",
-                    label: strings.t("model.dashboard"),
-                    icon: "󰨇"
-                  }
-                ]
-                value: root.model
-                onChanged: function (next) {
-                  root.setValue("model", next);
-                }
-              }
-
-              ButtonGroup {
-                width: parent.width
-                options: [
-                  {
-                    value: "cinema",
-                    label: strings.t("model.cinema"),
-                    icon: "󰎁"
-                  },
-                  {
-                    value: "status",
-                    label: strings.t("model.status"),
-                    icon: "󰄨"
-                  }
-                ]
-                value: root.model
-                onChanged: function (next) {
-                  root.setValue("model", next);
-                }
-              }
-
-              Text {
-                textFormat: Text.PlainText
-                width: parent.width
-                wrapMode: Text.WordWrap
-                text: root.modelDescription(root.model)
-                color: Qt.darker(Commons.Color.popups.text, 1.35)
-                font.family: Style.font.family
-                font.pixelSize: Style.font.bodySmall
-              }
-            }
             Column {
               width: column.width
               spacing: Style.space(8)
@@ -1013,7 +922,7 @@ Panel {
                   trackHeight: 18
                   foreground: Commons.Color.popups.text
                   accent: Commons.Color.accent
-                  onToggled: root.saveWidgets(Widgets.setEnabled(root.effectiveWidgets(), widgetRow.widgetType, !widgetRow.enabled, Presets.preset(root.model)))
+                  onToggled: root.saveWidgets(Widgets.setEnabled(root.effectiveWidgets(), widgetRow.widgetType, !widgetRow.enabled, Presets.defaultWidgets))
                 }
 
                 Text {
@@ -1035,7 +944,7 @@ Panel {
                   options: root.zoneOptions
                   fontFamily: Style.font.family
                   onChanged: function (next) {
-                    root.saveWidgets(Widgets.setZone(root.effectiveWidgets(), widgetRow.widgetType, next, Presets.preset(root.model)));
+                    root.saveWidgets(Widgets.setZone(root.effectiveWidgets(), widgetRow.widgetType, next, Presets.defaultWidgets));
                   }
                 }
 
@@ -1050,7 +959,7 @@ Panel {
                   foreground: Commons.Color.popups.text
                   accent: Commons.Color.accent
                   onModified: function (next) {
-                    root.saveWidgets(Widgets.setFontPx(root.effectiveWidgets(), widgetRow.widgetType, next, Presets.preset(root.model)));
+                    root.saveWidgets(Widgets.setFontPx(root.effectiveWidgets(), widgetRow.widgetType, next, Presets.defaultWidgets));
                   }
                 }
 
@@ -1062,7 +971,7 @@ Panel {
                   options: root.colorOptions
                   fontFamily: Style.font.family
                   onChanged: function (next) {
-                    root.saveWidgets(Widgets.setColor(root.effectiveWidgets(), widgetRow.widgetType, next, Presets.preset(root.model)));
+                    root.saveWidgets(Widgets.setColor(root.effectiveWidgets(), widgetRow.widgetType, next, Presets.defaultWidgets));
                   }
                 }
               }
@@ -1254,116 +1163,146 @@ Panel {
 
           Column {
             width: column.width
-            visible: keyCatcher.activeTab === "qylock"
+            visible: keyCatcher.activeTab === "password"
             spacing: Style.space(8)
 
             PanelSectionHeader {
               width: parent.width
-              text: strings.t("section.qylock")
+              text: strings.t("section.password")
+            }
+
+            Text {
+              textFormat: Text.PlainText
+              width: parent.width
+              wrapMode: Text.WordWrap
+              text: strings.t("password.hint")
+              color: Qt.darker(Commons.Color.popups.text, 1.35)
+              font.family: Style.font.family
+              font.pixelSize: Style.font.bodySmall
+            }
+
+            Dropdown {
+              width: parent.width
+              showLabel: false
+              label: strings.t("password.style")
+              value: root.passwordStyle
+              options: root.passwordStyleOptions
+              fontFamily: Style.font.family
+              onChanged: function (next) { root.setValue("password.style", next); }
+            }
+
+            Row {
+              width: parent.width
+              spacing: Style.space(8)
+              NumberField {
+                width: parent.width / 2 - Style.space(4)
+                fieldWidth: parent.width / 2 - Style.space(4)
+                label: strings.t("password.width")
+                value: root.passwordWidth
+                from: 200
+                to: 1200
+                stepSize: 10
+                onModified: function (next) { if (next !== root.passwordWidth) root.setValue("password.width", next); }
+              }
+              NumberField {
+                width: parent.width / 2 - Style.space(4)
+                fieldWidth: parent.width / 2 - Style.space(4)
+                label: strings.t("password.height")
+                value: root.passwordHeight
+                from: 32
+                to: 200
+                stepSize: 4
+                onModified: function (next) { if (next !== root.passwordHeight) root.setValue("password.height", next); }
+              }
+            }
+
+            Row {
+              width: parent.width
+              spacing: Style.space(8)
+              NumberField {
+                width: parent.width / 2 - Style.space(4)
+                fieldWidth: parent.width / 2 - Style.space(4)
+                label: strings.t("password.radius")
+                value: root.passwordRadius
+                from: -1
+                to: 200
+                stepSize: 1
+                onModified: function (next) { if (next !== root.passwordRadius) root.setValue("password.radius", next); }
+              }
+              NumberField {
+                width: parent.width / 2 - Style.space(4)
+                fieldWidth: parent.width / 2 - Style.space(4)
+                label: strings.t("password.borderWidth")
+                value: root.passwordBorderWidth
+                from: -1
+                to: 12
+                stepSize: 1
+                onModified: function (next) { if (next !== root.passwordBorderWidth) root.setValue("password.borderWidth", next); }
+              }
+            }
+
+            Row {
+              width: parent.width
+              spacing: Style.space(8)
+              NumberField {
+                width: parent.width / 2 - Style.space(4)
+                fieldWidth: parent.width / 2 - Style.space(4)
+                label: strings.t("password.padding")
+                value: root.passwordPadding
+                from: 0
+                to: 60
+                stepSize: 1
+                onModified: function (next) { if (next !== root.passwordPadding) root.setValue("password.padding", next); }
+              }
+              Column {
+                width: parent.width / 2 - Style.space(4)
+                spacing: Style.space(2)
+                Text { text: strings.t("password.fontScale"); color: Qt.darker(Commons.Color.popups.text,1.35); font.family: Style.font.family; font.pixelSize: Style.font.bodySmall }
+                PanelSlider {
+                  width: parent.width
+                  bar: root.bar
+                  value: root.passwordFontScale
+                  minimum: 0.5
+                  maximum: 2
+                  step: 0.05
+                  onReleased: function (next) { root.setValue("password.fontScale", Math.round(next * 100) / 100); }
+                }
+              }
             }
 
             Column {
               width: parent.width
               spacing: Style.space(6)
+              PanelSectionHeader { width: parent.width; text: strings.t("password.colors") }
 
-              ButtonGroup {
+              Row {
                 width: parent.width
-                options: [
-                  {
-                    value: "qy-material-you",
-                    label: strings.t("model.qy-material-you"),
-                    icon: "󰏘"
-                  },
-                  {
-                    value: "qy-girl-pillow",
-                    label: strings.t("model.qy-girl-pillow"),
-                    icon: "󰌾"
-                  },
-                  {
-                    value: "qy-women-umbrella",
-                    label: strings.t("model.qy-women-umbrella"),
-                    icon: "󰨇"
-                  }
-                ]
-                value: root.model
-                onChanged: function (next) {
-                  root.setValue("model", next);
+                spacing: Style.space(8)
+                Column {
+                  width: parent.width / 2 - Style.space(4); spacing: Style.space(2)
+                  Text { text: strings.t("password.background"); color: Qt.darker(Commons.Color.popups.text,1.35); font.family: Style.font.family; font.pixelSize: Style.font.bodySmall }
+                  TextField { width: parent.width; text: root.passwordBackgroundColor; placeholderText: strings.t("password.themeColor"); onEditingFinished: { if (text !== root.passwordBackgroundColor) root.setValue("password.background", text); } }
+                }
+                Column {
+                  width: parent.width / 2 - Style.space(4); spacing: Style.space(2)
+                  Text { text: strings.t("password.borderColor"); color: Qt.darker(Commons.Color.popups.text,1.35); font.family: Style.font.family; font.pixelSize: Style.font.bodySmall }
+                  TextField { width: parent.width; text: root.passwordBorderColorValue; placeholderText: strings.t("password.themeColor"); onEditingFinished: { if (text !== root.passwordBorderColorValue) root.setValue("password.borderColor", text); } }
                 }
               }
 
-              ButtonGroup {
+              Row {
                 width: parent.width
-                options: [
-                  {
-                    value: "qy-man-bicycle",
-                    label: strings.t("model.qy-man-bicycle"),
-                    icon: "󰍹"
-                  },
-                  {
-                    value: "qy-field",
-                    label: strings.t("model.qy-field"),
-                    icon: "󰎁"
-                  },
-                  {
-                    value: "qy-nothing",
-                    label: strings.t("model.qy-nothing"),
-                    icon: "󰒓"
-                  }
-                ]
-                value: root.model
-                onChanged: function (next) {
-                  root.setValue("model", next);
+                spacing: Style.space(8)
+                Column {
+                  width: parent.width / 2 - Style.space(4); spacing: Style.space(2)
+                  Text { text: strings.t("password.textColor"); color: Qt.darker(Commons.Color.popups.text,1.35); font.family: Style.font.family; font.pixelSize: Style.font.bodySmall }
+                  TextField { width: parent.width; text: root.passwordTextColorValue; placeholderText: strings.t("password.themeColor"); onEditingFinished: { if (text !== root.passwordTextColorValue) root.setValue("password.textColor", text); } }
                 }
-              }
-
-              ButtonGroup {
-                width: parent.width
-                options: [
-                  {
-                    value: "qy-nier-automata",
-                    label: strings.t("model.qy-nier-automata"),
-                    icon: "󰄨"
-                  },
-                  {
-                    value: "qy-windows7",
-                    label: strings.t("model.qy-windows7"),
-                    icon: "󰋩"
-                  }
-                ]
-                value: root.model
-                onChanged: function (next) {
-                  root.setValue("model", next);
+                Column {
+                  width: parent.width / 2 - Style.space(4); spacing: Style.space(2)
+                  Text { text: strings.t("password.placeholderColor"); color: Qt.darker(Commons.Color.popups.text,1.35); font.family: Style.font.family; font.pixelSize: Style.font.bodySmall }
+                  TextField { width: parent.width; text: root.passwordPlaceholderColorValue; placeholderText: strings.t("password.themeColor"); onEditingFinished: { if (text !== root.passwordPlaceholderColorValue) root.setValue("password.placeholderColor", text); } }
                 }
-              }
-
-              Toggle {
-                width: parent.width
-                label: strings.t("background.qylockArt")
-                description: strings.t("background.qylockArtHint")
-                checked: root.qylockArt
-                foreground: Commons.Color.popups.text
-                accent: Commons.Color.accent
-                onClicked: root.setValue("background.qylockArt", !root.qylockArt)
-              }
-
-              Text {
-                textFormat: Text.PlainText
-                width: parent.width
-                wrapMode: Text.WordWrap
-                text: root.modelDescription(root.model)
-                color: Qt.darker(Commons.Color.popups.text, 1.35)
-                font.family: Style.font.family
-                font.pixelSize: Style.font.bodySmall
-              }
-
-              Text {
-                textFormat: Text.PlainText
-                width: parent.width
-                wrapMode: Text.WordWrap
-                text: strings.t("credit.qylock")
-                color: Commons.Color.accent
-                font.family: Style.font.family
-                font.pixelSize: Style.font.caption
               }
             }
           }

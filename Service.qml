@@ -1126,7 +1126,6 @@ Item {
         fingerprintUnavailable: root.fingerprintUnavailable,
         authenticating: root.authenticating,
         configPath: lockConfig.path,
-        configModel: lockConfig.model,
         blankAfterSeconds: lockConfig.blankAfterSeconds,
         blankEnabled: root.blankTimerEnabled,
         lastEvent: root.lastEvent,
