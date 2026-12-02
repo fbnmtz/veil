@@ -110,17 +110,6 @@ Besides editing the JSON by hand, the plugin ships a bar widget with the same lo
 
 Switching tabs scrolls back to the top, so each group appears in full without a long scroll.
 
-### Panel screenshots
-
-The tabs, captured at the reduced window size (`560×700`):
-
-| Tab | Screenshot |
-|---|---|
-| **Type** | ![Panel, Type tab](screenshots/panel-type.png) |
-| **Widgets** | ![Panel, Widgets tab](screenshots/panel-widgets.png) |
-| **Appearance** | ![Panel, Appearance tab](screenshots/panel-appearance.png) |
-| **Display** | ![Panel, Display tab](screenshots/panel-display.png) |
-
 The **Hide/Show** button in the header moves the widget between the bar and the system tray drawer (`tray`). The same can be done from the command line:
 
 ```bash
