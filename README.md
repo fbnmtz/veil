@@ -120,7 +120,6 @@ The tabs, captured at the reduced window size (`560×700`):
 | **Widgets** | ![Panel, Widgets tab](screenshots/panel-widgets.png) |
 | **Appearance** | ![Panel, Appearance tab](screenshots/panel-appearance.png) |
 | **Display** | ![Panel, Display tab](screenshots/panel-display.png) |
-| **Password** | ![Panel, password tab](screenshots/panel-password.png) |
 
 The **Hide/Show** button in the header moves the widget between the bar and the system tray drawer (`tray`). The same can be done from the command line:
 

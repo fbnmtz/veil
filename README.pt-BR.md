@@ -120,7 +120,6 @@ As abas do painel, capturadas no tamanho reduzido da janela (`560×700`):
 | **Widgets** | ![Painel, aba Widgets](screenshots/panel-widgets.png) |
 | **Aparência** | ![Painel, aba Aparência](screenshots/panel-appearance.png) |
 | **Tela** | ![Painel, aba Tela](screenshots/panel-display.png) |
-| **Senha** | ![Painel, aba Senha](screenshots/panel-password.png) |
 
 O botão **Esconder/Mostrar** no cabeçalho move o widget entre a barra e a gaveta da bandeja (`tray`). O mesmo se faz pela linha de comando:
 
