@@ -183,7 +183,15 @@ Item {
   }
 
   function refreshBackground() {
-    var selected = lockConfig.background && lockConfig.background.imagePath ? String(lockConfig.background.imagePath) : "";
+    var bg = lockConfig.background || {};
+    var raw = bg.imagePath ? String(bg.imagePath) : "";
+    // `imagePath` customizes the lock image; a malformed value (e.g. a stray
+    // multi-line paste or a hand-edited config) must not poison `backgroundPath`
+    // and break the theme image AND the video poster. Recover a single absolute
+    // path; otherwise fall back to the active theme background.
+    var selected = raw.split(/\r\n|\r|\n/)[0].trim();
+    if (!(selected.length > 0 && selected.charAt(0) === "/"))
+      selected = "";
     if (selected.length > 0) {
       if (selected !== root.backgroundPath) {
         root.videoPosterPath = "";

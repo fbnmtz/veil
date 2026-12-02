@@ -35,6 +35,7 @@ function defaults() {
       videoKind: "intro",
       videoIndex: 0,
       videoPath: "",
+      imagePath: "",
       blur: 0,
       dim: 0.35,
       scrim: true,

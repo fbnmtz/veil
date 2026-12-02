@@ -78,7 +78,13 @@ Panel {
       }
     }
   }
-  readonly property string backgroundImagePath: String(root.setting("background", "imagePath", ""))
+  readonly property string backgroundImagePath: {
+    var raw = String(root.setting("background", "imagePath", "") || "");
+    // A malformed (e.g. multi-line) value must not poison the dropdown/preview;
+    // recover a single absolute path, matching lockctl.py's `as_path`.
+    var first = raw.split(/\r\n|\r|\n/)[0].trim();
+    return first.length > 0 && first.charAt(0) === "/" ? first : "";
+  }
   readonly property real blur: Number(root.setting("background", "blur", 0))
 
   readonly property string themeBackgroundsDir: root.stateHome + "/omarchy/current/theme/backgrounds"
@@ -91,7 +97,7 @@ Panel {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        var lines = String(text || "").split("\\n");
+        var lines = String(text || "").split("\n");
         var opts = [{ value: "", label: strings.t("background.currentImage") }];
         for (var i = 0; i < lines.length; i++) {
           var name = lines[i].trim();
@@ -106,17 +112,19 @@ Panel {
 
   Process {
     id: introVideosProc
-    command: ["bash", "-c", "find \"$1/intros\" -maxdepth 1 -type f \\( -iname '*.mp4' -o -iname '*.webm' -o -iname '*.mkv' -o -iname '*.mov' \\) -printf '%f\\n' 2>/dev/null | sort", "bash", root.themeBackgroundsDir]
+    // Keep this file set in sync with video-path.sh so `value` (index) matches
+    // the Nth file `video-path.sh` would pick.
+    command: ["bash", "-c", "find \"$1/intros\" -maxdepth 1 -type f \\( -iname '*.mp4' -o -iname '*.m4v' -o -iname '*.mov' -o -iname '*.webm' -o -iname '*.mkv' -o -iname '*.avi' \\) -printf '%f\\n' 2>/dev/null | sort", "bash", root.themeBackgroundsDir]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        var lines = String(text || "").split("\\n");
+        var lines = String(text || "").split("\n");
         var opts = [];
         for (var i = 0; i < lines.length; i++) {
           var name = lines[i].trim();
           if (name.length === 0)
             continue;
-          opts.push({ value: String(i), label: name });
+          opts.push({ value: String(opts.length), label: name });
         }
         root.introVideoOptions = opts;
       }

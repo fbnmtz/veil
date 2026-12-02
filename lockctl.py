@@ -128,6 +128,10 @@ def as_path(value):
         raise ValueError("expected a path")
     if value and not value.startswith("/"):
         raise ValueError("use an absolute path")
+    # A path can never span lines; a stray newline means a malformed value
+    # (e.g. a pasted list) that would otherwise poison the lock background.
+    if any(c in value for c in ("\n", "\r", "\0")):
+        raise ValueError("path must not contain newlines")
     return value
 
 
