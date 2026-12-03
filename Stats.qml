@@ -12,6 +12,18 @@ Item {
   property bool active: false
   property var config: null
 
+  // Only fetch currency when a currency widget is actually enabled.
+  // Avoids unnecessary network requests on the lock screen (marketplace review).
+  readonly property bool currencyEnabled: {
+    var list = root.config && root.config.widgets ? root.config.widgets : [];
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i];
+      if (item && String(item.type || "") === "currency" && item.enabled !== false)
+        return true;
+    }
+    return false;
+  }
+
   property date now: new Date()
   property real cpu: 0
   property real memory: 0
@@ -50,18 +62,28 @@ Item {
   onActiveChanged: if (root.active)
     root.refreshAll()
 
+  // If the user enables the currency widget while the lock is active, fetch immediately.
+  onCurrencyEnabledChanged: {
+    if (root.active && root.currencyEnabled)
+      root.refreshCurrency();
+  }
+
   function refreshAll() {
     if (!systemProc.running)
       systemProc.running = true;
     if (!weatherProc.running)
       weatherProc.running = true;
-    if (!currencyProc.running)
-      currencyProc.running = true;
+    if (root.currencyEnabled)
+      root.refreshCurrency();
     if (!notificationProc.running)
       notificationProc.running = true;
   }
 
   function refreshCurrency() {
+    // Defense in depth: never fetch currency data when the widget is disabled.
+    if (!root.currencyEnabled)
+      return;
+
     var from = root.config ? String(root.config.currency.from || "USD") : "USD";
     var to = root.config ? String(root.config.currency.to || "BRL") : "BRL";
     if (!/^[A-Z]{3}$/.test(from))
@@ -71,7 +93,9 @@ Item {
 
     currencyProc.from = from;
     currencyProc.to = to;
-    currencyProc.command = ["bash", "-c", "curl -fsSL --max-time 4 'https://api.frankfurter.dev/v1/latest?base=" + from + "&symbols=" + to + "' 2>/dev/null"];
+    // Cap response size and redirects: StdioCollector buffers stdout in memory,
+    // so an unbounded response could exhaust the lock-screen shell process.
+    currencyProc.command = ["bash", "-c", "curl -fsSL --max-time 4 --max-filesize 8192 --max-redirs 2 'https://api.frankfurter.dev/v1/latest?base=" + from + "&symbols=" + to + "' 2>/dev/null | head -c 8192"];
     if (!currencyProc.running)
       currencyProc.running = true;
   }
@@ -113,11 +137,15 @@ Item {
     }
   }
 
+  // Periodic currency refresh; gated so disabled widgets never trigger network I/O.
   Timer {
     interval: 60 * 60 * 1000
     repeat: true
     running: root.active
-    onTriggered: root.refreshCurrency()
+    onTriggered: {
+      if (root.currencyEnabled)
+        root.refreshCurrency();
+    }
   }
 
   Process {
@@ -146,7 +174,8 @@ Item {
     id: currencyProc
     property string from: "USD"
     property string to: "BRL"
-    command: ["bash", "-c", "curl -fsSL --max-time 4 'https://api.frankfurter.dev/v1/latest?base=USD&symbols=BRL' 2>/dev/null"]
+    // Default command is capped too; refreshCurrency() overwrites it before use.
+    command: ["bash", "-c", "curl -fsSL --max-time 4 --max-filesize 8192 --max-redirs 2 'https://api.frankfurter.dev/v1/latest?base=USD&symbols=BRL' 2>/dev/null | head -c 8192"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
