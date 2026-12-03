@@ -1,8 +1,8 @@
-# Veil — a personalized lock screen
+# Veil (lock screen)
 
 [Português](README.pt-BR.md)
 
-![Veil lock screen and settings panel](preview.png)
+![Veil (lock screen) — lock screen and settings panel](preview.png)
 
 Veil is a clone of the `omarchy.lock` plugin with a customizable lock screen: choose your theme background (image or intro/loop/file video), define exactly which widgets appear, and style the password input box. No pre-configured layout "models". The bar settings panel is part of the same plugin: enabling `veil` gives you both. Nothing here touches `/usr/share/omarchy`; authentication (PAM / fingerprint / `WlSessionLock`) stays exactly as upstream.
 

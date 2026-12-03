@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "id": "veil",
-  "name": "Veil",
-  "version": "2.0.0",
+  "name": "Veil (lock screen)",
+  "version": "2.0.1",
   "author": "fbnmtz",
   "license": "MIT",
   "description": "Veil — a customizable lock screen: pick the theme background (image or intro/loop/file video), choose your widgets, and style the password input.",
@@ -22,7 +22,7 @@
     "barWidget": "Panel.qml"
   },
   "barWidget": {
-    "displayName": "Veil",
+    "displayName": "Veil (lock screen)",
     "description": "Configure the Veil lock screen from the bar",
     "category": "Tools",
     "allowMultiple": false,
