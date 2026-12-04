@@ -24,6 +24,20 @@ Item {
     return false;
   }
 
+  // Only fetch weather when a weather widget is actually enabled.
+  // Avoids unnecessary network requests and IP-based geolocation when disabled.
+  readonly property bool weatherEnabled: {
+    var list = root.config && root.config.widgets;
+    if (!Array.isArray(list))
+      return true; // default widget set includes weather
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i];
+      if (item && String(item.type || "") === "weather" && item.enabled !== false)
+        return true;
+    }
+    return false;
+  }
+
   property date now: new Date()
   property real cpu: 0
   property real memory: 0
@@ -68,10 +82,16 @@ Item {
       root.refreshCurrency();
   }
 
+  // If the user enables the weather widget while the lock is active, fetch immediately.
+  onWeatherEnabledChanged: {
+    if (root.active && root.weatherEnabled && !weatherProc.running)
+      weatherProc.running = true;
+  }
+
   function refreshAll() {
     if (!systemProc.running)
       systemProc.running = true;
-    if (!weatherProc.running)
+    if (root.weatherEnabled && !weatherProc.running)
       weatherProc.running = true;
     if (root.currencyEnabled)
       root.refreshCurrency();
@@ -132,7 +152,7 @@ Item {
     repeat: true
     running: root.active
     onTriggered: {
-      if (!weatherProc.running)
+      if (root.weatherEnabled && !weatherProc.running)
         weatherProc.running = true;
     }
   }
