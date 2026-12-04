@@ -130,5 +130,17 @@
   "password.borderColor": "Cor da borda",
   "password.textColor": "Cor do texto",
   "password.placeholderColor": "Cor do placeholder",
-  "password.themeColor": "tema / vazio"
+  "password.themeColor": "tema / vazio",
+  "widget.dateFormat": "ddd, d MMM",
+  "value.notifications": "notificações",
+  "value.uptimePrefix": "up",
+  "value.free": "Livre",
+  "value.memUsedPrefix": "Mem",
+  "label.weather": "clima",
+  "label.currency": "câmbio",
+  "label.notifications": "bandeja",
+  "label.system": "sistema",
+  "label.network": "rede",
+  "label.disk": "disco",
+  "label.memory": "memória"
 }

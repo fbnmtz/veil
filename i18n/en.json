@@ -130,5 +130,17 @@
   "password.borderColor": "Border color",
   "password.textColor": "Text color",
   "password.placeholderColor": "Placeholder color",
-  "password.themeColor": "theme / empty"
+  "password.themeColor": "theme / empty",
+  "widget.dateFormat": "ddd, d MMM",
+  "value.notifications": "notifications",
+  "value.uptimePrefix": "up",
+  "value.free": "Free",
+  "value.memUsedPrefix": "Mem",
+  "label.weather": "weather",
+  "label.currency": "exchange",
+  "label.notifications": "tray",
+  "label.system": "system",
+  "label.network": "network",
+  "label.disk": "disk",
+  "label.memory": "memory"
 }

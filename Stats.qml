@@ -71,7 +71,10 @@ Item {
   readonly property string netDownText: Model.rateText(root.netDown)
   readonly property string netUpText: Model.rateText(root.netUp)
 
-  readonly property string statsScript: Quickshell.env("HOME") + "/.config/omarchy/plugins/veil/stats.sh"
+  // Resolve the bundled script relative to this plugin, not a hardcoded
+  // ~/.config/omarchy/plugins/veil path (breaks with XDG_CONFIG_HOME or a
+  // namespaced plugin id).
+  readonly property string statsScript: Qt.resolvedUrl("stats.sh").toString().replace(/^file:\/\//, "")
 
   onActiveChanged: if (root.active)
     root.refreshAll()
@@ -170,7 +173,9 @@ Item {
 
   Process {
     id: systemProc
-    command: [root.statsScript]
+    // Cap the snapshot too: StdioCollector buffers stdout in memory, and this
+    // runs every 2 s for as long as the lock is visible.
+    command: ["bash", "-c", "\"$1\" | head -c 65536", "_", root.statsScript]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: Model.assign(root, text)
@@ -179,7 +184,13 @@ Item {
 
   Process {
     id: weatherProc
-    command: ["omarchy-weather-status"]
+    // omarchy-weather-status captures the wttr.in response (and its location
+    // lookup) in shell variables without a byte ceiling. Override curl for the
+    // helper so both transfers stop at 8 KiB, then cap the text handed to
+    // StdioCollector, which also buffers its output in memory.
+    command: ["bash", "-c",
+      "curl() { command curl -fsS --max-time 4 --max-filesize 8192 --max-redirs 2 \"$@\" 2>/dev/null | head -c 8192; }; " +
+      "export -f curl; omarchy-weather-status 2>/dev/null | head -c 8192"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
@@ -208,7 +219,10 @@ Item {
 
   Process {
     id: notificationProc
-    command: ["omarchy-shell", "-q", "notifications", "count"]
+    // The count is a small number; cap the helper output before it reaches
+    // StdioCollector, which keeps the whole response in memory. No `-q`:
+    // omarchy-shell suppresses the count itself when QUIET is set.
+    command: ["bash", "-c", "omarchy-shell notifications count 2>/dev/null | head -c 64"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {

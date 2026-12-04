@@ -20,7 +20,27 @@ Panel {
 
   // The bar injects this only when the widget declares the property (the
   // built-in panels extend BarWidget; a Panel root has to opt in itself).
+  // Omarchy 4.6 injects it; 4.5 does not, so `inTray` also derives it from
+  // bar.layoutConfig instead of trusting `inTraySection` alone.
   property bool inTraySection: false
+  readonly property bool inTray: root.inTraySection || root.detectTraySection()
+
+  function detectTraySection() {
+    if (!root.bar || !root.bar.layoutConfig)
+      return false;
+    var layout = root.bar.layoutConfig;
+    var id = String(root.moduleName || "");
+    if (id.length === 0)
+      return false;
+    var tray = Array.isArray(layout.tray) ? layout.tray : [];
+    for (var i = 0; i < tray.length; i++) {
+      var entry = tray[i];
+      var entryId = typeof entry === "string" ? entry : (entry && entry.id);
+      if (String(entryId) === id)
+        return true;
+    }
+    return false;
+  }
 
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
@@ -59,7 +79,7 @@ Panel {
   readonly property string videoKind: String(root.setting("background", "videoKind", "intro"))
   readonly property int videoIndex: Number(root.setting("background", "videoIndex", 0))
   readonly property string videoPath: String(root.setting("background", "videoPath", ""))
-  readonly property string videoScript: Quickshell.env("HOME") + "/.config/omarchy/plugins/veil/video-path.sh"
+  readonly property string videoScript: Qt.resolvedUrl("video-path.sh").toString().replace(/^file:\/\//, "")
   property string selectedVideoName: ""
 
   Process {
@@ -310,13 +330,17 @@ Panel {
     var next = root.pendingWrites.shift();
     root.lastKey = next.key;
     root.writing = true;
-    setProc.command = ["python3", root.lockctlPath, "set", next.key, JSON.stringify(next.value)];
+    // Cap captured output: StdioCollector buffers everything in memory.
+    // `"$@"` forwards the python3 argv; `json` stays a single argument.
+    setProc.command = ["bash", "-c", "\"$@\" 2> >(head -c 8192 >&2) | head -c 8192", "_",
+                       "python3", root.lockctlPath, "set", next.key, JSON.stringify(next.value)];
     setProc.running = true;
   }
 
   function runAction(args, message) {
     root.statusText = message;
-    actionProc.command = args;
+    // Cap captured output before it reaches StdioCollector.
+    actionProc.command = ["bash", "-c", "\"$@\" 2> >(head -c 8192 >&2) | head -c 8192", "_"].concat(args);
     actionProc.running = true;
   }
 
@@ -329,8 +353,8 @@ Panel {
   }
 
   function toggleLocation() {
-    var toTray = !root.inTraySection;
-    root.runAction(["omarchy", "bar", "move", "veil", toTray ? "tray" : "right"], strings.t(toTray ? "status.movedTray" : "status.movedBar"));
+    var toTray = !root.inTray;
+    root.runAction(["omarchy", "bar", "move", String(root.moduleName || "veil"), toTray ? "tray" : "right"], strings.t(toTray ? "status.movedTray" : "status.movedBar"));
   }
 
   Process {
@@ -456,7 +480,7 @@ Panel {
       return root.statusText;
     }
     function location(): string {
-      return root.inTraySection ? "tray" : "bar";
+      return root.inTray ? "tray" : "bar";
     }
     function tab(): string {
       return panel.loadedContent ? panel.loadedContent.activeTab : "";
@@ -582,8 +606,8 @@ Panel {
                 }
 
                 PanelActionButton {
-                  iconText: root.inTraySection ? "󱊔" : "󰌾"
-                  tooltipText: root.inTraySection ? strings.t("action.barHint") : strings.t("action.trayHint")
+                  iconText: root.inTray ? "󱊔" : "󰌾"
+                  tooltipText: root.inTray ? strings.t("action.barHint") : strings.t("action.trayHint")
                   fontFamily: Style.font.family
                   foreground: Commons.Color.popups.text
                   onClicked: root.toggleLocation()

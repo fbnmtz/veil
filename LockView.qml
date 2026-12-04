@@ -29,12 +29,11 @@ Item {
     return null;
   }
 
-  onLoadBackgroundChanged: {
-    if (stats)
-      stats.active = root.loadBackground;
-    if (root.loadBackground && stats)
-      stats.refreshAll();
-  }
+  // Stats ownership lives in Service.qml: both the real lock and the preview
+  // share one provider, and `stats.active` is bound there to
+  // `locked || previewVisible`. Writing it from each LockView made the last
+  // writer win, so closing one view stopped stats for the other. Refresh is
+  // driven by Stats.onActiveChanged, not duplicated here.
 
   readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
   readonly property var passwordConfig: root.config && root.config.password ? root.config.password : ({})

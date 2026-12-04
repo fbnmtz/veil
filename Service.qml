@@ -88,6 +88,10 @@ Item {
   Stats {
     id: lockStats
     config: lockConfig
+    // Single owner: run while either the real lock or the preview needs it.
+    // `stats.active` used to be written from each LockView; last writer won,
+    // so closing one stopped the other and refreshAll() ran twice.
+    active: root.locked || root.previewVisible
   }
 
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
@@ -897,7 +901,10 @@ Item {
   Process {
     id: posterProc
     property string sourcePath: ""
-    command: ["bash", Quickshell.env("OMARCHY_PATH") + "/shell/plugins/lock/poster.sh", sourcePath]
+    // Use the bundled copy (identical to stock omarchy.lock's poster.sh)
+    // instead of reaching into another plugin's directory under OMARCHY_PATH;
+    // keeps this plugin self-contained.
+    command: ["bash", Qt.resolvedUrl("poster.sh").toString().replace(/^file:\/\//, ""), sourcePath]
     stdout: StdioCollector {
       id: posterOutput
       waitForEnd: true
@@ -992,7 +999,11 @@ Item {
   IdleMonitor {
     id: lockIdleMonitor
     enabled: root.lockRequested && root.blankTimerEnabled
-    timeout: Math.max(1, root.blankAfterSeconds)
+    // IdleMonitor.timeout is in seconds; blankAfterMs is the same run-up the
+    // idleBlankTimer uses. The old `root.blankAfterSeconds` did not exist
+    // (the property lives on lockConfig), so timeout fell to 0 and the
+    // monitor stopped reporting idle — this re-blank never fired.
+    timeout: Math.max(1, root.blankAfterMs / 1000)
     respectInhibitors: false
     onIsIdleChanged: {
       if (isIdle && root.lockRequested && root.blankTimerEnabled && !root.authenticatingPassword && !idleBlankTimer.running)

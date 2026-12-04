@@ -8,6 +8,12 @@ import "StatsModel.js" as Model
 Item {
   id: root
 
+  // Plugin-owned i18n (en.json + pt-BR.json); follows the shell language.
+  Commons.Translations {
+    id: strings
+    directory: Qt.resolvedUrl("i18n")
+  }
+
   property var config: ({})
   property var stats: null
   property var lockConfig: null
@@ -54,9 +60,9 @@ Item {
       var withSeconds = root.lockConfig && root.lockConfig.clock.seconds === true;
       return Qt.formatTime(root.stats.now, withSeconds ? "HH:mm:ss" : "HH:mm");
     case "date":
-      var days = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
-      var months = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
-      return days[root.stats.now.getDay()] + ", " + root.stats.now.getDate() + " " + months[root.stats.now.getMonth()];
+      // Localized weekday/month names + locale-aware format; no hardcoded
+      // pt-BR abbreviations.
+      return Qt.formatDate(root.stats.now, strings.t("widget.dateFormat", "ddd, d MMM"));
     case "weather":
       return root.stats.weatherText;
     case "cpu":
@@ -64,25 +70,25 @@ Item {
     case "memory":
       return "Mem " + Math.round(root.stats.memory) + "%";
     case "disk":
-      return "Disco " + Math.round(root.stats.disk) + "%";
+      return strings.t("widget.disk", "Disk") + " " + Math.round(root.stats.disk) + "%";
     case "battery":
-      return root.stats.batteryPercent >= 0 ? "Bateria " + root.stats.batteryPercent + "%" : "";
+      return root.stats.batteryPercent >= 0 ? strings.t("widget.battery", "Battery") + " " + root.stats.batteryPercent + "%" : "";
     case "currency":
       return root.stats.currencyText;
     case "notifications":
-      return root.stats.notificationCount + " notificações";
+      return root.stats.notificationCount + " " + strings.t("value.notifications", strings.t("widget.notifications", "notifications").toLowerCase());
     case "uptime":
-      return "up " + root.stats.uptimeText;
+      return strings.t("value.uptimePrefix", "up") + " " + root.stats.uptimeText;
     case "ip":
       return root.stats.ipAddress;
     case "hostname":
       return root.stats.hostname;
     case "load":
-      return "Carga " + Number(root.stats.load1 || 0).toFixed(2).replace(".", ",");
+      return strings.t("widget.load", "Load") + " " + Commons.I18n.formatNumber(Number(root.stats.load1 || 0), 2);
     case "diskFree":
-      return "Livre " + root.stats.diskFreeText;
+      return strings.t("value.free", "Free") + " " + root.stats.diskFreeText;
     case "memoryUsed":
-      return "Mem " + root.stats.memoryUsedText;
+      return strings.t("value.memUsedPrefix", "Mem") + " " + root.stats.memoryUsedText;
     case "network":
       return "↓ " + root.stats.netDownText + "  ↑ " + root.stats.netUpText;
     default:
@@ -91,27 +97,29 @@ Item {
   }
 
   readonly property string labelText: {
+    // Localized; keys live in i18n/*.json. Fallbacks preserve the original
+    // strings if a catalog is missing a key.
     switch (root.type) {
     case "weather":
-      return "clima";
+      return strings.t("label.weather", "clima");
     case "currency":
-      return "câmbio";
+      return strings.t("label.currency", "câmbio");
     case "notifications":
-      return "bandeja";
+      return strings.t("label.notifications", "bandeja");
     case "uptime":
-      return "sistema";
+      return strings.t("label.system", "sistema");
     case "ip":
-      return "rede";
+      return strings.t("label.network", "rede");
     case "hostname":
-      return "sistema";
+      return strings.t("label.system", "sistema");
     case "load":
-      return "sistema";
+      return strings.t("label.system", "sistema");
     case "diskFree":
-      return "disco";
+      return strings.t("label.disk", "disco");
     case "memoryUsed":
-      return "memória";
+      return strings.t("label.memory", "memória");
     case "network":
-      return "rede";
+      return strings.t("label.network", "rede");
     default:
       return "";
     }

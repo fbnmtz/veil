@@ -9,7 +9,7 @@ Veil é um clone do plugin `omarchy.lock` com uma tela de bloqueio personalizáv
 
 - **ID do plugin:** `veil`
 - **Tipos:** `service` (lock) e `bar-widget` (painel de configuração)
-- **Configuração:** `~/.config/omarchy/lock.json` — o único arquivo que este plugin escreve
+- **Configuração:** `~/.config/omarchy/lock.json` — o único arquivo que este plugin escreve na configuração; pôsteres de vídeo ficam em cache em `~/.cache/omarchy/lock-poster`
 
 ## Requisitos
 
@@ -43,7 +43,7 @@ Valide a pasta quando quiser com `omarchy plugin validate ~/.config/omarchy/plug
 - `ValueWidget.qml`, `WidgetHost.qml`, `Zone.qml` — renderização dos widgets
 - `graphics/` — `Gauge`, `Bar`, `Pie`, `Sparkline`
 - `VideoLayer.qml`, `video-path.sh` — imagem nítida do tema ou vídeo da intro/loop
-- `Service.qml` — original; apenas injeta `config` e `stats` nas duas `LockView`
+- `Service.qml` — serviço de lock (PAM/fingerprint, fundo, blank por ociosidade, stats compartilhadas); injeta `config` e `stats` nas duas `LockView`
 - `Panel.qml`, `Config.js`, `lockctl.py`, `i18n/` — widget da barra que configura `lock.json`
 - `CREDITS.md` — créditos dos assets incluídos
 

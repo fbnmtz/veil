@@ -9,14 +9,14 @@ Veil is a clone of the `omarchy.lock` plugin with a customizable lock screen: ch
 
 - **Plugin ID:** `veil`
 - **Kinds:** `service` (lock) and `bar-widget` (settings panel)
-- **Config:** `~/.config/omarchy/lock.json` — the only file this plugin writes
+- **Config:** `~/.config/omarchy/lock.json` — the only file this plugin writes in your config; video posters are cached under `~/.cache/omarchy/lock-poster`
 
 ## Requirements
 
 - Omarchy with the Quickshell-based Quattro shell and Hyprland.
 - `bash` and `python3`, plus the Omarchy helpers already on `PATH`: `omarchy`, `omarchy-shell`, `omarchy-weather-status`, `omarchy-system-stats` and `omarchy-system-wake`.
 - Optional: `curl` and network access for the Frankfurter currency widget and wttr.in weather; QtMultimedia for theme intro/loop videos. The remaining widgets read local sources (`/proc`, `df`, UPower).
-- No root and no sudo or pkexec is required; PAM, fingerprint setup and `WlSessionLock` are untouched. Nothing is installed outside this plugin folder and `lock.json`.
+- No root and no sudo or pkexec is required; PAM, fingerprint setup and `WlSessionLock` are untouched. Nothing is installed outside this plugin folder, `lock.json`, and the poster cache in `~/.cache/omarchy/lock-poster`.
 
 ## Install
 
@@ -43,7 +43,7 @@ Validate the folder at any time with `omarchy plugin validate ~/.config/omarchy/
 - `ValueWidget.qml`, `WidgetHost.qml`, `Zone.qml` — widget rendering
 - `graphics/` — `Gauge`, `Bar`, `Pie`, `Sparkline`
 - `VideoLayer.qml`, `video-path.sh` — crisp theme image or intro/loop video
-- `Service.qml` — untouched original; only injects `config` and `stats` into both `LockView`s
+- `Service.qml` — lock service (PAM/fingerprint, wallpaper, idle blank, shared stats); injects `config` and `stats` into both `LockView`s
 - `Panel.qml`, `Config.js`, `lockctl.py`, `i18n/` — bar widget that configures `lock.json`
 - `CREDITS.md` — credits for bundled assets
 

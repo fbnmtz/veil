@@ -77,13 +77,27 @@ def read_config(path: Path) -> dict:
 
 
 def write_config(path: Path, data: dict) -> None:
-    # In-place write (like omarchy-weather-location): the shell's FileView
-    # follows this file and hot reloads the lock on every change.
+    # Atomic write: serialize to a sibling temp file, fsync, then os.replace
+    # into place, so a crash mid-write can never leave truncated/invalid JSON
+    # (which would silently reset the lock to defaults). os.replace on the
+    # same filesystem still fires the FileView watch, so hot reload works; the
+    # shell's FileView reloads on fileChanged. The temp file lives beside the
+    # target (not /tmp) and is removed on failure.
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as handle:
-        json.dump(data, handle, ensure_ascii=False, indent=2)
-        handle.write("\n")
-        handle.flush()
+    tmp = path.with_name(path.name + ".tmp." + str(os.getpid()))
+    try:
+        with tmp.open("w", encoding="utf-8") as handle:
+            json.dump(data, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
 
 
 def as_bool(value):
@@ -234,9 +248,33 @@ def merge(base: dict, override: dict) -> dict:
     return result
 
 
+# Default starting set; mirrors Presets.defaultWidgets() in the QML plugin.
+# An explicit `widgets` array in lock.json always wins; this is only the
+# fallback when none is configured. Kept separate from DEFAULTS so `set`
+# never pins a default widget list into lock.json.
+DEFAULT_WIDGETS = [
+    {"id": "clock", "type": "clock", "zone": "bottom-center", "style": "text",
+     "order": 0, "enabled": True, "size": "hero"},
+    {"id": "date", "type": "date", "zone": "bottom-center", "style": "text",
+     "order": 1, "enabled": True},
+    {"id": "weather", "type": "weather", "zone": "bottom-center", "style": "text",
+     "order": 2, "enabled": True},
+]
+
+
 def effective_config(data: dict, saved: dict) -> dict:
-    """The config as the lock sees it."""
-    return merge(DEFAULTS, data)
+    """The config as the lock sees it.
+
+    `saved` is merged over schema DEFAULTS, then `data` over that (QML does
+    the same with Presets.merge(defaultConfig(), parsed)). A missing/`None`
+    `widgets` falls back to DEFAULT_WIDGETS, matching LockConfig.reload();
+    an explicit `widgets` list (even empty) always wins.
+    """
+    merged = merge(DEFAULTS, saved or {})
+    merged = merge(merged, data or {})
+    if not isinstance(merged.get("widgets"), list):
+        merged["widgets"] = json.loads(json.dumps(DEFAULT_WIDGETS))
+    return merged
 
 
 def main(argv) -> int:

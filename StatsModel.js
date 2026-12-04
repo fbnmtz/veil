@@ -41,8 +41,10 @@ function assign(root, text) {
   root.ipAddress = data.ip || ""
   root.uptimeSeconds = number(data.uptime, 0)
 
-  root.cpuHistory.push(root.cpu)
-  while (root.cpuHistory.length > 12) root.cpuHistory.shift()
+  // Reassign a fresh array instead of push/shift in place: QML `property var`
+  // does not emit a change signal on in-place mutation, so Sparkline.qml
+  // (onValuesChanged -> requestPaint) would never repaint. Keep last 12.
+  root.cpuHistory = (root.cpuHistory || []).concat(root.cpu).slice(-12)
 
   root.hostname = data.hostname || ""
   root.load1 = number(data.load, 0)

@@ -20,7 +20,7 @@ Item {
   property size decodeSize: Qt.size(0, 0)
 
   property string videoPath: ""
-  readonly property string videoScript: Quickshell.env("HOME") + "/.config/omarchy/plugins/veil/video-path.sh"
+  readonly property string videoScript: Qt.resolvedUrl("video-path.sh").toString().replace(/^file:\/\//, "")
   readonly property bool wantsVideo: root.config && root.config.background.source === "video" && !Style.reduceMotion
 
   readonly property real blurAmount: {

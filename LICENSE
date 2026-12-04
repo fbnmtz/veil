@@ -50,9 +50,5 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ------------------------------------------------------------------------
 
-The qy-* layouts and the optional backgrounds in backgrounds/qylock/
-come from the qylock project, https://github.com/Darkkal44/qylock ,
-licensed under GNU GPL v3. The full text is in LICENSE.qylock. Some
-bundled images have additional provenance; see CREDITS.md before
-redistributing those assets. Those files are not relicensed as MIT by
-this license.
+Bundled assets have additional provenance; see CREDITS.md before
+redistributing those assets.

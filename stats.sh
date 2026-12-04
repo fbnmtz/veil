@@ -6,7 +6,9 @@
 
 set -uo pipefail
 
-snapshot=$(omarchy-system-stats --bar-widget 2>/dev/null)
+# Bound every external capture: this runs from the lock-screen shell, where an
+# unexpectedly large response would otherwise be buffered in memory first.
+snapshot=$(omarchy-system-stats --bar-widget 2>/dev/null | head -c 65536)
 
 cpu_idle=$(printf '%s\n' "$snapshot" | awk -F'\t' '$1 == "cpu" { print $2; exit }')
 cpu_total=$(printf '%s\n' "$snapshot" | awk -F'\t' '$1 == "cpu" { print $3; exit }')
@@ -53,7 +55,7 @@ net_tx=${net##* }
 [[ -n $net_tx ]] || net_tx=0
 
 # Optional: only shown when the user explicitly enables the `ip` widget.
-address=$(ip -j route get 1.1.1.1 2>/dev/null | jq -r '.[0].prefsrc // empty' 2>/dev/null)
+address=$(ip -j route get 1.1.1.1 2>/dev/null | head -c 65536 | jq -r '.[0].prefsrc // empty' 2>/dev/null | head -c 255)
 
 printf 'cpu_idle=%s\ncpu_total=%s\nmemory=%s\ndisk=%s\nuptime=%s\nip=%s\n' \
   "$cpu_idle" "$cpu_total" "$memory" "$disk" "$uptime" "$address"
