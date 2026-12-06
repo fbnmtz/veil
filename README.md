@@ -4,14 +4,14 @@
 
 Veil is a customizable lock screen and bar settings panel built from Omarchy's `omarchy.lock` plugin. Pick theme, video, or vendor backgrounds, manage Omarchy system themes, display a styled user badge, arrange up to sixteen widgets across nine zones, and customize the password input box. Authentication (PAM, fingerprint, and `WlSessionLock`) remains identical to upstream.
 
-- **Plugin ID:** `veil` (`2.6.1`)
+- **Plugin ID:** `veil` (`2.6.2`)
 - **Kinds:** `service` (lock screen) and `bar-widget` (settings panel)
 - **Config:** `~/.config/omarchy/lock.json` — the only config file this plugin writes; video posters are cached under `~/.cache/omarchy/lock-poster`
 
 ## Requirements
 
 - Omarchy with the Quickshell-based Quattro shell and Hyprland.
-- `bash`, `python3`, and standard Omarchy helpers on `PATH` (`omarchy`, `omarchy-shell`, `omarchy-weather-status`, `omarchy-system-stats`, `omarchy-system-wake`, `omarchy-theme-set`, `omarchy-theme-install`, `omarchy-theme-remove`).
+- `bash`, `python3`, and standard Omarchy helpers on `PATH` (`omarchy`, `omarchy-shell`, `omarchy-weather-status`, `omarchy-system-stats`, `omarchy-system-wake`, `omarchy-git-url-check`, `omarchy-theme-set`, `omarchy-theme-remove`).
 - Optional: `curl` and network access for Weather (`wttr.in`), Currency / Crypto (`api.frankfurter.dev`, `api.coinbase.com`, `api.kraken.com`), and the Omarchy Themes catalog (`https://omarchy.org/themes/`); `git` for installing community themes; `QtMultimedia` and `ffmpegthumbnailer` for theme intro/loop videos.
 - No root, `sudo`, or `pkexec` required.
 

@@ -658,18 +658,39 @@ Panel {
     themeManageProc.running = true;
   }
 
+  function deriveThemeSlug(url) {
+    var clean = String(url || "").trim().split(/[?#]/)[0].replace(/\/+$/, "");
+    var slash = clean.lastIndexOf("/");
+    var base = slash >= 0 ? clean.slice(slash + 1) : clean;
+    if (base.toLowerCase().endsWith(".git"))
+      base = base.slice(0, -4);
+    return base.replace(/^omarchy-/i, "").replace(/-theme$/i, "").toLowerCase();
+  }
+
   function installSystemTheme(url, label) {
     if (root.themeActionBusy)
-      return;
+      return false;
     var repoUrl = String(url || "").trim();
     if (repoUrl.length === 0)
-      return;
+      return false;
+    var slug = root.deriveThemeSlug(repoUrl);
+    if (slug.length === 0) {
+      root.themeActionStatus = strings.t("themeManager.actionFailed");
+      root.statusText = root.themeActionStatus;
+      return false;
+    }
+    if (root.isThemeInstalled(slug)) {
+      root.themeActionStatus = strings.t("themeManager.statusAlreadyInstalled").arg(slug);
+      root.statusText = root.themeActionStatus;
+      return false;
+    }
     root.themeActionBusy = true;
     root.themeActionStatus = strings.t("themeManager.statusInstalling").arg(String(label || repoUrl));
     themeManageProc.actionKind = "install";
     themeManageProc.targetName = String(label || repoUrl);
     themeManageProc.command = [root.themeManageScript, "install", repoUrl];
     themeManageProc.running = true;
+    return true;
   }
 
   function removeSystemTheme(folder) {

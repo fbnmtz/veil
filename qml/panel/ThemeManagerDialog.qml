@@ -185,8 +185,8 @@ Item {
           foreground: Commons.Color.popups.text
           onClicked: {
             if (root.panelRoot && root.customRepoUrl.length > 0) {
-              root.panelRoot.installSystemTheme(root.customRepoUrl, root.customRepoUrl);
-              gitUrlField.text = "";
+              if (root.panelRoot.installSystemTheme(root.customRepoUrl, root.customRepoUrl))
+                gitUrlField.text = "";
             }
           }
         }

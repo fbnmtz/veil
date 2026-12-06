@@ -6,14 +6,14 @@
 
 Veil é uma tela de bloqueio personalizável e um painel de configurações na barra criado a partir do plugin `omarchy.lock` do Omarchy. Escolha fundos de tema, vídeo ou vendors, gerencie temas do sistema Omarchy, exiba um cartão/crachá de usuário estilizado, organize até dezesseis widgets em nove zonas e personalize a caixa de senha. A autenticação (PAM, impressão digital e `WlSessionLock`) continua idêntica à original.
 
-- **ID do plugin:** `veil` (`2.6.1`)
+- **ID do plugin:** `veil` (`2.6.2`)
 - **Tipos:** `service` (tela de bloqueio) e `bar-widget` (painel de configurações)
 - **Configuração:** `~/.config/omarchy/lock.json` — o único arquivo de configuração que este plugin escreve; pôsteres de vídeo ficam em cache em `~/.cache/omarchy/lock-poster`
 
 ## Requisitos
 
 - Omarchy com o shell Quattro baseado em Quickshell e Hyprland.
-- `bash`, `python3` e os helpers padrão do Omarchy no `PATH` (`omarchy`, `omarchy-shell`, `omarchy-weather-status`, `omarchy-system-stats`, `omarchy-system-wake`, `omarchy-theme-set`, `omarchy-theme-install`, `omarchy-theme-remove`).
+- `bash`, `python3` e os helpers padrão do Omarchy no `PATH` (`omarchy`, `omarchy-shell`, `omarchy-weather-status`, `omarchy-system-stats`, `omarchy-system-wake`, `omarchy-git-url-check`, `omarchy-theme-set`, `omarchy-theme-remove`).
 - Opcional: `curl` e acesso à rede para Clima (`wttr.in`), Câmbio / Cripto (`api.frankfurter.dev`, `api.coinbase.com`, `api.kraken.com`) e o catálogo de temas do Omarchy (`https://omarchy.org/themes/`); `git` para instalar temas da comunidade; `QtMultimedia` e `ffmpegthumbnailer` para vídeos de intro/loop dos temas.
 - Sem root, `sudo` ou `pkexec`.
 
