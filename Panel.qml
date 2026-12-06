@@ -370,6 +370,14 @@ Panel {
   readonly property string vendorHourMode: String(root.setting("vendor", "hourMode", "auto"))
   readonly property int vendorManualHour: Number(root.setting("vendor", "manualHour", 12))
   readonly property real vendorLoopInterval: Number(root.setting("vendor", "loopInterval", 0.5))
+  readonly property string vendorLoopTransition: String(root.setting("vendor", "loopTransition", "fade"))
+  readonly property var loopTransitionOptions: [
+    { value: "fade", label: strings.t("vendors.transition.fade") },
+    { value: "zoom", label: strings.t("vendors.transition.zoom") },
+    { value: "slide-left", label: strings.t("vendors.transition.slideLeft") },
+    { value: "slide-up", label: strings.t("vendors.transition.slideUp") },
+    { value: "none", label: strings.t("vendors.transition.none") }
+  ]
   property var vendorCatalog: []
   property int vendorCurrentHour: new Date().getHours()
   property string vendorPreviewImagePath: ""

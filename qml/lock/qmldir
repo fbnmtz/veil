@@ -1,4 +1,5 @@
 module lock
+BackdropStage 1.0 BackdropStage.qml
 LockConfig 1.0 LockConfig.qml
 LockView 1.0 LockView.qml
 Stats 1.0 Stats.qml

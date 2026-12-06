@@ -41,6 +41,7 @@ DEFAULTS = {
         "hourMode": "auto",
         "manualHour": 12,
         "loopInterval": 0.5,
+        "loopTransition": "fade",
     },
     "user": {
         "enabled": False,
@@ -79,6 +80,7 @@ APPEARANCE_BG_FIELDS = ("blur", "dim", "scrim", "animation")
 APPEARANCE_ANIM_FIELDS = ("enabled", "glint", "fade")
 VIDEO_KINDS = {"intro", "loop", "file"}
 ANIMATIONS = {"glint", "none"}
+LOOP_TRANSITIONS = {"fade", "zoom", "slide-left", "slide-up", "none"}
 WIDGET_TYPES = {
     "clock", "date", "weather", "cpu", "memory", "disk", "battery",
     "currency", "notifications", "uptime", "ip", "hostname", "load",
@@ -310,6 +312,7 @@ VALIDATORS = {
     "vendor.hourMode": lambda v: as_enum(v, {"auto", "manual", "loop"}),
     "vendor.manualHour": lambda v: as_int(v, 0, 23),
     "vendor.loopInterval": lambda v: as_float(v, 0.1, 60.0),
+    "vendor.loopTransition": lambda v: as_enum(v, LOOP_TRANSITIONS),
     "user.enabled": as_bool,
     "user.showAvatar": as_bool,
     "user.showName": as_bool,

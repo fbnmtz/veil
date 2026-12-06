@@ -2,13 +2,14 @@ import QtQuick
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "../lock" as Lock
 
 Column {
   id: root
 
   property var panelRoot: null
   property var strings: null
-  readonly property bool inputFocused: themePicker.popupOpen || themeImagePicker.popupOpen || vendorStyleDropdown.popupOpen
+  readonly property bool inputFocused: themePicker.popupOpen || themeImagePicker.popupOpen || vendorStyleDropdown.popupOpen || vendorTransitionDropdown.popupOpen
 
   readonly property string activeMode: {
     if (!root.panelRoot)
@@ -98,94 +99,29 @@ Column {
           border.width: Math.max(1, Style.space(1))
           border.color: Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.14)
 
-          readonly property string targetSource: {
-            if (!root.panelRoot)
-              return "";
-            if (root.activeMode === "vendor" && root.panelRoot.vendorPreviewImagePath.length > 0)
-              return Commons.Util.fileUrl(root.panelRoot.vendorPreviewImagePath);
-            if (root.panelRoot.backgroundImagePath.length > 0)
-              return Commons.Util.fileUrl(root.panelRoot.backgroundImagePath);
-            return Commons.Util.fileUrl(root.panelRoot.stateHome + "/omarchy/current/background");
-          }
-          property int frontSlot: 0
-          property string pendingSlot: ""
-          property string slot0Source: ""
-          property string slot1Source: ""
-
-          function syncPreviewTarget() {
-            var next = previewFrame.targetSource;
-            if (next.length === 0) {
-              previewFrame.slot0Source = "";
-              previewFrame.slot1Source = "";
-              previewFrame.frontSlot = 0;
-              previewFrame.pendingSlot = "";
-              return;
-            }
-            var frontSrc = previewFrame.frontSlot === 0 ? previewFrame.slot0Source : previewFrame.slot1Source;
-            if (frontSrc.length === 0) {
-              previewFrame.slot0Source = next;
-              previewFrame.frontSlot = 0;
-              previewFrame.pendingSlot = "";
-              return;
-            }
-            if (frontSrc === next) {
-              previewFrame.pendingSlot = "";
-              return;
-            }
-            var back = previewFrame.frontSlot === 0 ? 1 : 0;
-            if (back === 0) {
-              previewFrame.pendingSlot = "0";
-              previewFrame.slot0Source = next;
-              if (previewImg0.status === Image.Ready) {
-                previewFrame.frontSlot = 0;
-                previewFrame.pendingSlot = "";
-              }
-            } else {
-              previewFrame.pendingSlot = "1";
-              previewFrame.slot1Source = next;
-              if (previewImg1.status === Image.Ready) {
-                previewFrame.frontSlot = 1;
-                previewFrame.pendingSlot = "";
-              }
-            }
-          }
-
-          onTargetSourceChanged: syncPreviewTarget()
-          Component.onCompleted: syncPreviewTarget()
-
-          Image {
-            id: previewImg0
+          Lock.BackdropStage {
             anchors.fill: parent
-            z: previewFrame.frontSlot === 0 ? 1 : 0
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            cache: true
-            sourceSize.width: previewFrame.width > 0 ? Math.min(1024, Math.round(previewFrame.width * 2)) : 512
-            sourceSize.height: previewFrame.height > 0 ? Math.min(1024, Math.round(previewFrame.height * 2)) : 320
-            source: previewFrame.slot0Source
-            onStatusChanged: {
-              if (status === Image.Ready && previewFrame.pendingSlot === "0") {
-                previewFrame.frontSlot = 0;
-                previewFrame.pendingSlot = "";
-              }
+            path: {
+              if (!root.panelRoot)
+                return "";
+              if (root.activeMode === "vendor" && root.panelRoot.vendorPreviewImagePath.length > 0)
+                return root.panelRoot.vendorPreviewImagePath;
+              if (root.panelRoot.backgroundImagePath.length > 0)
+                return root.panelRoot.backgroundImagePath;
+              return root.panelRoot.stateHome + "/omarchy/current/background";
             }
-          }
-
-          Image {
-            id: previewImg1
-            anchors.fill: parent
-            z: previewFrame.frontSlot === 1 ? 1 : 0
-            fillMode: Image.PreserveAspectCrop
-            asynchronous: true
-            cache: true
-            sourceSize.width: previewFrame.width > 0 ? Math.min(1024, Math.round(previewFrame.width * 2)) : 512
-            sourceSize.height: previewFrame.height > 0 ? Math.min(1024, Math.round(previewFrame.height * 2)) : 320
-            source: previewFrame.slot1Source
-            onStatusChanged: {
-              if (status === Image.Ready && previewFrame.pendingSlot === "1") {
-                previewFrame.frontSlot = 1;
-                previewFrame.pendingSlot = "";
-              }
+            decodeSize: Qt.size(
+              previewFrame.width > 0 ? Math.min(1024, Math.round(previewFrame.width * 2)) : 512,
+              previewFrame.height > 0 ? Math.min(1024, Math.round(previewFrame.height * 2)) : 320
+            )
+            constrainDecode: true
+            transitionEnabled: root.activeMode === "vendor" && root.supportsHour && !!(root.panelRoot && root.panelRoot.vendorHourMode === "loop")
+            transitionType: root.panelRoot ? root.panelRoot.vendorLoopTransition : "fade"
+            transitionDurationMs: {
+              var sec = root.panelRoot ? Number(root.panelRoot.vendorLoopInterval) : 0.5;
+              if (!isFinite(sec))
+                sec = 0.5;
+              return Math.max(90, Math.min(480, Math.round(sec * 650)));
             }
           }
 
@@ -562,6 +498,25 @@ Column {
               onReleased: function (next) {
                 if (root.panelRoot)
                   root.panelRoot.setValue("vendor.loopInterval", Math.round(next * 10) / 10);
+              }
+            }
+
+            PlainText {
+              width: parent.width
+              text: root.strings ? root.strings.t("vendors.loopTransition") : ""
+            }
+
+            DropdownSelect {
+              id: vendorTransitionDropdown
+              width: parent.width
+              showLabel: false
+              label: root.strings ? root.strings.t("vendors.loopTransition") : ""
+              value: root.panelRoot ? root.panelRoot.vendorLoopTransition : "fade"
+              options: root.panelRoot ? root.panelRoot.loopTransitionOptions : []
+              fontFamily: Style.font.family
+              onChanged: function (next) {
+                if (root.panelRoot)
+                  root.panelRoot.setValue("vendor.loopTransition", next);
               }
             }
           }

@@ -95,7 +95,8 @@ Projetos externos de personalização ficam em `vendors/` e são habilitados em 
   "style": "firewatch",
   "hourMode": "auto",
   "manualHour": 12,
-  "loopInterval": 0.5
+  "loopInterval": 0.5,
+  "loopTransition": "fade"
 }
 ```
 
@@ -105,7 +106,7 @@ Projetos externos de personalização ficam em `vendors/` e são habilitados em 
 - **Documentação:** [`vendors/dynamic-wallpaper/README.md`](vendors/dynamic-wallpaper/README.md)
 - **Licença:** GPL-3.0 ([`vendors/dynamic-wallpaper/LICENSE`](vendors/dynamic-wallpaper/LICENSE))
 
-Inclui **25 pacotes por hora do dia**, cada um com 24 imagens horárias (`0`–`23`). Em `hourMode: "auto"`, o fundo atualiza automaticamente conforme a hora local enquanto bloqueado ou em prévia; `hourMode: "manual"` fixa `manualHour` (`0`–`23`); `hourMode: "loop"` alterna continuamente entre as imagens únicas do estilo a cada `loopInterval` segundos (`0.1`–`60.0`, padrão `0.5` s) criando um efeito de animação contínua.
+Inclui **25 pacotes por hora do dia**, cada um com 24 imagens horárias (`0`–`23`). Em `hourMode: "auto"`, o fundo atualiza automaticamente conforme a hora local enquanto bloqueado ou em prévia; `hourMode: "manual"` fixa `manualHour` (`0`–`23`); `hourMode: "loop"` alterna continuamente entre as imagens únicas do estilo a cada `loopInterval` segundos (`0.1`–`60.0`, padrão `0.5` s) com efeito `loopTransition` configurável (`"fade"`, `"zoom"`, `"slide-left"`, `"slide-up"`, `"none"`, padrão `"fade"`).
 
 ![Ciclo de 24 horas do Dynamic Wallpaper (firewatch)](screenshots/vendor-dynamic-wallpaper-cycle.jpg)
 
@@ -186,7 +187,8 @@ Alterações em `lock.json` são recarregadas na hora sem reiniciar o shell. Tod
     "style": "firewatch",
     "hourMode": "auto",
     "manualHour": 12,
-    "loopInterval": 0.5
+    "loopInterval": 0.5,
+    "loopTransition": "fade"
   }
 }
 ```

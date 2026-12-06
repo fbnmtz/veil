@@ -109,7 +109,8 @@ function defaultConfig() {
       style: "firewatch",
       hourMode: "auto",
       manualHour: 12,
-      loopInterval: 0.5
+      loopInterval: 0.5,
+      loopTransition: "fade"
     },
     user: {
       enabled: false,
