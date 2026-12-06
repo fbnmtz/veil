@@ -16,7 +16,7 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 VENDORS_DIR = BASE_DIR / "vendors"
 ALLOWED_IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp")
 VALID_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-VALID_CAPABILITIES = {"background", "widgets", "password", "appearance"}
+VALID_CAPABILITIES = {"background", "widgets", "password", "user", "appearance"}
 MAX_MANIFEST_BYTES = 262144
 MAX_STYLES = 128
 
@@ -199,6 +199,9 @@ def discover_manifest_vendor(vendor_dir: Path, hour: int) -> dict | None:
         if isinstance(item.get("password"), dict):
             customizations["password"] = item["password"]
             style_caps.append("password")
+        if isinstance(item.get("user"), dict):
+            customizations["user"] = item["user"]
+            style_caps.append("user")
         if isinstance(item.get("appearance"), dict):
             customizations["appearance"] = item["appearance"]
             style_caps.append("appearance")
@@ -214,7 +217,7 @@ def discover_manifest_vendor(vendor_dir: Path, hour: int) -> dict | None:
             "supportsHour": supports_hour,
             "capabilities": style_caps,
             "previewPath": preview_path,
-            "hasCustomizations": any(k in customizations for k in ("widgets", "password", "appearance")),
+            "hasCustomizations": any(k in customizations for k in ("widgets", "password", "user", "appearance")),
             "_bgMode": bg_mode,
             "_bgDir": bg_target if bg_mode == "hourly" else "",
             "_bgFile": bg_target if bg_mode == "static" else "",

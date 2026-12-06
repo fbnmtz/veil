@@ -4,6 +4,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "../lock" as Lock
+import "../../js/LoginStyles.js" as LoginStyles
 
 Column {
   id: root
@@ -17,52 +18,18 @@ Column {
   readonly property string pwStyle: root.panelRoot ? root.panelRoot.passwordStyle : "outline"
   readonly property int pwWidth: root.panelRoot ? root.panelRoot.passwordWidth : 381
   readonly property int pwHeight: root.panelRoot ? root.panelRoot.passwordHeight : 67
-  readonly property int pwBorderWidth: {
-    var w = root.panelRoot ? root.panelRoot.passwordBorderWidth : 3;
-    if (w >= 0)
-      return w;
-    switch (root.pwStyle) {
-    case "minimal": return 0;
-    case "underline": return 2;
-    case "filled": return 0;
-    case "glass": return 1;
-    default: return 3;
-    }
-  }
-  readonly property real pwRadius: {
-    var r = root.panelRoot ? root.panelRoot.passwordRadius : -1;
-    if (r >= 0)
-      return r;
-    if (root.pwStyle === "pill")
-      return Math.min(root.pwHeight, 54) / 2;
-    return Style.cornerRadius;
-  }
-  readonly property color pwBg: {
-    var c = root.panelRoot ? root.panelRoot.passwordBackgroundColor : "";
-    if (c.length > 0)
-      return c;
-    switch (root.pwStyle) {
-    case "glass": return Qt.rgba(Commons.Color.lock.background.r, Commons.Color.lock.background.g, Commons.Color.lock.background.b, Math.max(0.0, Commons.Color.lock.background.a * 0.6));
-    case "minimal":
-    case "underline": return "transparent";
-    default: return Commons.Color.lock.background;
-    }
-  }
-  readonly property color pwBorder: {
-    var c = root.panelRoot ? root.panelRoot.passwordBorderColorValue : "";
-    return c.length > 0 ? c : Commons.Color.lock.borderActive;
-  }
-  readonly property color pwPlaceholder: {
-    var c = root.panelRoot ? root.panelRoot.passwordPlaceholderColorValue : "";
-    return c.length > 0 ? c : Commons.Color.lock.placeholder;
-  }
+  readonly property var pwSpec: LoginStyles.resolvePasswordSpec(
+    root.panelRoot && root.panelRoot.cfg ? root.panelRoot.cfg.password : ({}),
+    Commons.Color.lock,
+    Style.cornerRadius,
+    false,
+    58
+  )
   readonly property var pwBorderSpec: {
-    switch (root.pwStyle) {
-    case "minimal": return Border.none();
-    case "underline": return Border.flat(root.pwBorder, [0, 0, root.pwBorderWidth > 0 ? root.pwBorderWidth : 2, 0]);
-    case "filled": return root.pwBorderWidth > 0 ? Border.flat(root.pwBorder, root.pwBorderWidth) : Border.none();
-    default: return Border.flat(root.pwBorder, root.pwBorderWidth);
-    }
+    var e = root.pwSpec.borderEdges;
+    if (e[0] === 0 && e[1] === 0 && e[2] === 0 && e[3] === 0)
+      return Border.none();
+    return Border.flat(root.pwSpec.borderColor, e);
   }
 
   spacing: Style.space(8)
@@ -110,17 +77,36 @@ Column {
       BorderSurface {
         anchors.horizontalCenter: parent.horizontalCenter
         width: Math.min(root.pwWidth, previewStage.width - Style.space(32))
-        height: Math.min(root.pwHeight, Style.space(58))
-        color: root.pwBg
+        height: root.pwSpec.height
+        color: root.pwSpec.background
         borderSpec: root.pwBorderSpec
-        radius: root.pwRadius
+        radius: root.pwSpec.radius
         clip: true
 
         Text {
-          anchors.centerIn: parent
+          anchors.left: root.pwSpec.inputAlign === "left" ? parent.left : undefined
+          anchors.leftMargin: root.pwSpec.inputAlign === "left" ? (parent.borderLeft + root.pwSpec.padding) : 0
+          anchors.right: root.pwSpec.inputAlign === "left" ? parent.right : undefined
+          anchors.rightMargin: root.pwSpec.inputAlign === "left" ? (parent.borderRight + (root.pwSpec.showArrow ? Style.space(28) : root.pwSpec.padding)) : 0
+          anchors.verticalCenter: root.pwSpec.inputAlign === "left" ? parent.verticalCenter : undefined
+          anchors.centerIn: root.pwSpec.inputAlign === "left" ? undefined : parent
           textFormat: Text.PlainText
           text: Commons.I18n.t("lock.enterPassword")
-          color: root.pwPlaceholder
+          color: root.pwSpec.placeholderColor
+          horizontalAlignment: root.pwSpec.inputAlign === "left" ? Text.AlignLeft : Text.AlignHCenter
+          font.family: root.panelRoot && root.panelRoot.cfg && root.panelRoot.cfg.fontFamily && String(root.panelRoot.cfg.fontFamily).length > 0 ? String(root.panelRoot.cfg.fontFamily) : Style.font.family
+          font.pixelSize: Math.round(Style.font.body * (root.panelRoot ? root.panelRoot.passwordFontScale : 1.0))
+          elide: Text.ElideRight
+        }
+
+        Text {
+          anchors.right: parent.right
+          anchors.rightMargin: parent.borderRight + Style.space(10)
+          anchors.verticalCenter: parent.verticalCenter
+          visible: root.pwSpec.showArrow
+          textFormat: Text.PlainText
+          text: "󰁔"
+          color: root.pwSpec.placeholderColor
           font.family: Style.font.family
           font.pixelSize: Math.round(Style.font.body * (root.panelRoot ? root.panelRoot.passwordFontScale : 1.0))
         }
@@ -393,40 +379,61 @@ Column {
         }
       }
 
-      Row {
+      Column {
         width: parent.width
-        spacing: Style.space(8)
+        spacing: Style.space(4)
+        PlainText { text: root.strings ? root.strings.t("user.layout") : "" }
+        Flow {
+          width: parent.width
+          spacing: Style.space(6)
+          Repeater {
+            model: LoginStyles.userLayouts()
+            delegate: Rectangle {
+              required property string modelData
+              readonly property bool activeLayout: (root.panelRoot ? root.panelRoot.userLayout : "above") === modelData
+              height: Style.space(26)
+              width: layoutChipText.implicitWidth + Style.space(14)
+              radius: Style.cornerRadius
+              color: activeLayout
+                ? Style.selectedFillFor(Commons.Color.accent, Commons.Color.accent)
+                : Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.06)
+              border.width: activeLayout ? 2 : 1
+              border.color: activeLayout
+                ? Commons.Color.accent
+                : Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.16)
 
-        Column {
-          width: (parent.width - Style.space(8)) / 2
-          spacing: Style.space(4)
-          PlainText { text: root.strings ? root.strings.t("user.layout") : "" }
-          ButtonGroup {
-            width: parent.width
-            options: [
-              { value: "above", label: root.strings ? root.strings.t("user.layout.above") : "" },
-              { value: "card", label: root.strings ? root.strings.t("user.layout.card") : "" },
-              { value: "compact", label: root.strings ? root.strings.t("user.layout.compact") : "" }
-            ]
-            value: root.panelRoot ? root.panelRoot.userLayout : "above"
-            onChanged: function (next) { if (root.panelRoot) root.panelRoot.setValue("user.layout", next); }
+              PlainText {
+                id: layoutChipText
+                anchors.centerIn: parent
+                font.pixelSize: Style.font.bodySmall
+                font.bold: activeLayout
+                color: activeLayout ? Commons.Color.accent : Commons.Color.popups.text
+                text: root.strings ? root.strings.t("user.layout." + modelData) : modelData
+              }
+
+              MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: if (root.panelRoot) root.panelRoot.setValue("user.layout", modelData)
+              }
+            }
           }
         }
+      }
 
-        Column {
-          width: (parent.width - Style.space(8)) / 2
-          spacing: Style.space(4)
-          PlainText { text: root.strings ? root.strings.t("user.avatarShape") : "" }
-          ButtonGroup {
-            width: parent.width
-            options: [
-              { value: "circle", label: root.strings ? root.strings.t("user.shape.circle") : "" },
-              { value: "rounded", label: root.strings ? root.strings.t("user.shape.rounded") : "" },
-              { value: "square", label: root.strings ? root.strings.t("user.shape.square") : "" }
-            ]
-            value: root.panelRoot ? root.panelRoot.userAvatarShape : "circle"
-            onChanged: function (next) { if (root.panelRoot) root.panelRoot.setValue("user.avatarShape", next); }
-          }
+      Column {
+        width: parent.width
+        spacing: Style.space(4)
+        PlainText { text: root.strings ? root.strings.t("user.avatarShape") : "" }
+        ButtonGroup {
+          width: parent.width
+          options: [
+            { value: "circle", label: root.strings ? root.strings.t("user.shape.circle") : "" },
+            { value: "rounded", label: root.strings ? root.strings.t("user.shape.rounded") : "" },
+            { value: "square", label: root.strings ? root.strings.t("user.shape.square") : "" }
+          ]
+          value: root.panelRoot ? root.panelRoot.userAvatarShape : "circle"
+          onChanged: function (next) { if (root.panelRoot) root.panelRoot.setValue("user.avatarShape", next); }
         }
       }
 
@@ -438,7 +445,7 @@ Column {
           fieldWidth: (parent.width - Style.space(8)) / 2
           label: root.strings ? root.strings.t("user.avatarSize") : ""
           value: root.panelRoot ? root.panelRoot.userAvatarSize : 88
-          from: 40
+          from: 24
           to: 180
           stepSize: 4
           onModified: function (next) { if (root.panelRoot && next !== root.panelRoot.userAvatarSize) root.panelRoot.setValue("user.avatarSize", next); }
@@ -527,6 +534,10 @@ Column {
           if (root.panelRoot && root.strings) {
             root.panelRoot.openFileChooser("image", root.strings.t("fileChooser.pickAvatar"), root.panelRoot.userAvatarPath, function (picked) {
               root.panelRoot.setValue("user.avatarPath", picked);
+              if (!root.panelRoot.userEnabled)
+                root.panelRoot.setValue("user.enabled", true);
+              if (!root.panelRoot.userShowAvatar)
+                root.panelRoot.setValue("user.showAvatar", true);
             });
           }
         }

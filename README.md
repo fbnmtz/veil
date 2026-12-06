@@ -12,7 +12,7 @@ Veil is a customizable lock screen and bar settings panel built from Omarchy's `
 
 - Omarchy with the Quickshell-based Quattro shell and Hyprland.
 - `bash`, `python3`, and standard Omarchy helpers on `PATH` (`omarchy`, `omarchy-shell`, `omarchy-weather-status`, `omarchy-system-stats`, `omarchy-system-wake`, `omarchy-theme-set`, `omarchy-theme-install`, `omarchy-theme-remove`).
-- Optional: `curl` and network access for Weather (`wttr.in`), Currency (`api.frankfurter.dev`), and the Omarchy Themes catalog (`https://omarchy.org/themes/`); `git` for installing community themes; `QtMultimedia` and `ffmpegthumbnailer` for theme intro/loop videos.
+- Optional: `curl` and network access for Weather (`wttr.in`), Currency / Crypto (`api.frankfurter.dev`, `api.coinbase.com`, `api.kraken.com`), and the Omarchy Themes catalog (`https://omarchy.org/themes/`); `git` for installing community themes; `QtMultimedia` and `ffmpegthumbnailer` for theme intro/loop videos.
 - No root, `sudo`, or `pkexec` required.
 
 ## Install
@@ -45,20 +45,20 @@ Because `manifest.json` declares `omarchy.clonedFrom: "omarchy.lock"`, lock call
 - `js/` — configuration defaults, presets, and state models
 - `scripts/python/` — `lockctl.py` (validated config writer), `vendors.py` (vendor discovery/resolver), `themes_catalog.py` (`omarchy.org/themes/` catalog parser)
 - `scripts/bash/` — helper scripts for system stats, themes, media paths, user profile, PAM/lock checks, and wake/blank actions
-- `vendors/` — external lock screen customization packages (includes [`vendors/dynamic-wallpaper/`](vendors/dynamic-wallpaper/README.md))
+- `vendors/` — external lock screen customization packages (includes [`vendors/dynamic-wallpaper/`](vendors/dynamic-wallpaper/README.md) and [`vendors/operating-systems/`](vendors/operating-systems/README.md))
 - `i18n/` — translation catalog (`en.json`, with `pt-BR.json` fallback)
 - [`CREDITS.md`](CREDITS.md) — licensing and attribution for bundled assets and vendored projects
 
 ## Bar widget (`veil`)
 
 - **Left click:** opens the settings panel (`640×720`); **right click:** previews the lock screen.
-- **Header actions:** Preview lock, Reload JSON, and Move icon between bar and tray drawer (`omarchy bar move veil tray|right`).
+- **Header actions:** Preview lock, Reload JSON, Move icon between bar and tray drawer (`omarchy bar move veil tray|right`), and the top-right **Enable switch** (`enabled`: toggle Veil customizations on, or switch off to revert to stock Omarchy `omarchy.lock`).
 
 The panel is organized into **4 tabs**:
 
-- **Backdrop** (`backdrop`): choose **Theme** (select the active system theme or any installed theme, switch/install/remove system themes from `https://omarchy.org/themes/` via **Theme Manager**, pick **Image** or **Video** `intro`/`loop`, or browse custom files with the built-in **FileChooser**) or **Vendor** (external projects under `vendors/`), plus **Blur**, **Dim**, and **Scrim**.
-- **Login** (`login`): shared live centerpiece preview (`UserBadge` + password box) with **Password** (style, size, radius, border, padding, font scale, color swatches) and **User** (enable, photo/name toggles, `above`/`card`/`compact` layout, avatar shape/size, identity source, photo FileChooser, colors).
-- **Widgets** (`widgets`): live widget preview + clickable 3×3 zone mini-map, compatible visual style picker (`text`, `card`, `gauge`, `pie`, `bar`, `bars`, `sparkline`), position, order, pixel/hero size, clock seconds, currency pair, preset/custom hex color, and zone/status filtering.
+- **Backdrop** (`backdrop`): choose **Theme** (select the active system theme or any installed theme, switch/install/remove system themes from `https://omarchy.org/themes/` via **Theme Manager**, pick **Image** or **Video** `intro`/`loop`, or browse custom files with the built-in **FileChooser**) or **Vendor** (external projects under `vendors/`), plus **Blur**, **Dim**, and **Scrim**. Switching from **Vendor** back to **Theme** resets `password` and `user` customizations to their defaults so they can be customized cleanly afterward.
+- **Login** (`login`): shared live centerpiece preview (`UserBadge` + password box), **Password** (style, size, radius, border, padding, font scale, color swatches) and **User** (enable, photo/name toggles, layout, avatar shape/size, identity source, photo FileChooser, colors). For full OS-inspired login themes, see **Backdrop → Vendors → Operating Systems**.
+- **Widgets** (`widgets`): live widget preview + clickable 3×3 zone mini-map, compatible visual style picker (`text`, `card`, `gauge`, `pie`, `bar`, `bars`, `sparkline`), per-widget display format selector (e.g. `date` `short`/`medium`/`full`/`iso`/`numeric`, `clock` `24h`/`12h`, `network` `both`/`compact`/`down`/`up`/`total`), position, order, pixel/hero size, currency pair, preset/custom hex color, and zone/status filtering.
 - **Behavior** (`behavior`): **Motion & Effects** (animations, clock glint, fade duration) and **Screen Blanking** (`30 s`, `1 min`, `3 min`, `5 min`, or custom seconds).
 
 ### IPC commands
@@ -112,9 +112,18 @@ Includes **25 time-of-day packs**, each with 24 hourly images (`0`–`23`). In `
 
 `aurora` · `beach` · `bitday` · `chihuahuan` · `cliffs` · `colony` · `desert` · `earth` · `exodus` · `factory` · `firewatch` · `forest` · `gradient` · `home` · `island` · `lake` · `lakeside` · `market` · `mojave` · `moon` · `mountains` · `room` · `sahara` · `street` · `tokyo`
 
+### Bundled vendor: `operating-systems`
+
+- **Documentation:** [`vendors/operating-systems/README.md`](vendors/operating-systems/README.md)
+- **Reference captures:** `vendors/operating-systems/references/`
+
+Includes **12 complete OS login & lock screen replicas**, each shipping an authentic `1920×1080` wallpaper, coordinated font family & weights, password box, user badge layout (while preserving your custom photo/name), and widget placement:
+
+`win11` · `win10` · `win7` · `win98` · `macos` · `gnome` · `kde` · `cinnamon` · `unity` · `xfce` · `deepin` · `omarchy`
+
 ### Adding custom vendors (`vendor.json`)
 
-Drop a folder `vendors/<vendor-id>/` containing a `vendor.json` (`schemaVersion: 1`) and click **Refresh** in **Backdrop → Vendor**. Each style can supply a `background` (`static` file or `hourly` directory) plus optional `widgets`, `password`, and `appearance` presets applied atomically via `scripts/python/lockctl.py apply-vendor <vendor-id> <style-id>`.
+Drop a folder `vendors/<vendor-id>/` containing a `vendor.json` (`schemaVersion: 1`) and click **Refresh** in **Backdrop → Vendor**. Each style can supply a `background` (`static` file or `hourly` directory) plus optional `widgets`, `password`, `user`, and `appearance` (including `fontFamily`) presets applied atomically via `scripts/python/lockctl.py apply-vendor <vendor-id> <style-id>`.
 
 ## User configuration (`~/.config/omarchy/lock.json`)
 
@@ -122,6 +131,7 @@ Changes to `lock.json` hot-reload without restarting the shell. All writes from 
 
 ```json
 {
+  "enabled": true,
   "background": {
     "source": "theme",
     "theme": "",
@@ -192,7 +202,7 @@ Changes to `lock.json` hot-reload without restarting the shell. All writes from 
 | `memory` | `omarchy-system-stats --bar-widget` | off | 2 s |
 | `disk` | `df -P /` | off | 2 s |
 | `battery` | UPower | off | Hidden when no battery is present |
-| `currency` | Frankfurter API | off | `currency.from` / `currency.to` |
+| `currency` | Frankfurter / Coinbase / Kraken | off | Fiat & crypto via `currency.from` / `currency.to` (e.g. `USD`/`BRL`, `BTC`/`USD`) |
 | `notifications` | `omarchy-shell -q notifications count` | off | Count only; never notification bodies |
 | `uptime` | `/proc/uptime` | off | — |
 | `ip` | `ip route get 1.1.1.1` | off | Local source IP |
@@ -213,7 +223,7 @@ When `widgets` is omitted from `lock.json`, the default set (`clock`, `date`, `w
 
 ### Password input (`password`)
 
-- `style`: `outline` (default), `filled`, `underline`, `minimal`, `pill`, `glass`.
+- `style`: `outline` (default), `filled`, `underline`, `minimal`, `pill`, `glass` in **Login → Password** (OS-specific styles applied by the `operating-systems` vendor remain supported in `lock.json`).
 - `width` `200`–`1200`, `height` `32`–`200`, `radius` `-1` (theme) or `0`–`200` (`pill` uses `height / 2`), `borderWidth` `-1` (style default) or `0`–`12`, `padding` `0`–`60`, `fontScale` `0.5`–`2.0`.
 - Colors (`background`, `borderColor`, `textColor`, `placeholderColor`): `""` follows the theme; accepts `#RGB`, `#RRGGBB`, or `#AARRGGBB`.
 
@@ -221,9 +231,9 @@ When `widgets` is omitted from `lock.json`, the default set (`clock`, `date`, `w
 
 - `nameMode`: `"auto"` (OS GECOS full name, falling back to `$USER`), `"username"`, or `"custom"` (`customName`).
 - `avatarPath`: `""` probes `~/.face`, `~/.face.icon`, and `/var/lib/AccountsService/icons/$USER`, falling back to a monogram badge; or pick any image via the FileChooser.
-- `layout`: `"above"` (stacked), `"card"`, or `"compact"` (horizontal pill).
+- `layout`: `"above"` (stacked), `"card"`, or `"compact"` (horizontal pill) in **Login → User** (OS-specific layouts applied by the `operating-systems` vendor remain supported in `lock.json`).
 - `avatarShape`: `"circle"`, `"rounded"`, or `"square"`.
-- `avatarSize` `40`–`180`, `borderWidth` `0`–`8`, `fontScale` `0.6`–`2.0`, `spacing` `4`–`64`.
+- `avatarSize` `24`–`180`, `borderWidth` `0`–`8`, `fontScale` `0.6`–`2.0`, `spacing` `4`–`64`.
 
 ### Screen-off timeout (`display`)
 

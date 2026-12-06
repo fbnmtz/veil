@@ -12,22 +12,26 @@ cmd=${1:-}
 arg=${2:-}
 
 valid_slug() {
-  [[ -n $1 && $1 != .* && $1 != */* ]] && (LC_ALL=C; [[ $1 =~ ^[a-zA-Z0-9_][a-zA-Z0-9._+-]*$ ]])
+  [[ -n $1 && ${#1} -le 64 && $1 != .* && $1 != */* ]] && (LC_ALL=C; [[ $1 =~ ^[a-zA-Z0-9_][a-zA-Z0-9._+-]*$ ]])
+}
+
+valid_repo_url() {
+  [[ -n $1 && ${#1} -le 256 ]] && (LC_ALL=C; [[ $1 =~ ^https://[A-Za-z0-9._~:/?#\[\]@!$&\'()*+,;=%-]+$ ]])
 }
 
 case $cmd in
   set)
     valid_slug "$arg" || { echo "Invalid theme name" >&2; exit 2; }
-    exec omarchy-theme-set "$arg"
+    exec timeout -k 2 20 omarchy-theme-set "$arg"
     ;;
   install)
-    [[ -n $arg ]] || { echo "Missing repository URL" >&2; exit 2; }
+    valid_repo_url "$arg" || { echo "Invalid repository URL (use https://)" >&2; exit 2; }
     export GIT_TERMINAL_PROMPT=0
-    exec omarchy-theme-install "$arg"
+    exec timeout -k 5 90 omarchy-theme-install "$arg"
     ;;
   remove)
     valid_slug "$arg" || { echo "Invalid theme name" >&2; exit 2; }
-    exec omarchy-theme-remove "$arg"
+    exec timeout -k 2 20 omarchy-theme-remove "$arg"
     ;;
   *)
     echo "usage: theme-manage.sh set <theme> | install <git-url> | remove <theme>" >&2

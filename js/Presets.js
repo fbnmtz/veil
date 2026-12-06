@@ -51,6 +51,8 @@ function defaultWidgets() {
 
 function defaultConfig() {
   return {
+    enabled: true,
+    fontFamily: "",
     background: {
       // "theme" = still image (optionally `imagePath`); "video" = intro/loop/file.
       source: "theme",

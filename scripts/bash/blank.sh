@@ -4,5 +4,5 @@
 
 set -uo pipefail
 
-omarchy-brightness-keyboard off
-omarchy-brightness-display off
+timeout -k 1 4 omarchy-brightness-keyboard off >/dev/null 2>&1 || true
+timeout -k 1 4 omarchy-brightness-display off >/dev/null 2>&1 || true

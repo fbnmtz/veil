@@ -18,7 +18,7 @@ if [[ ! -s $poster ]]; then
   timeout -k 1 5 ffmpegthumbnailer -i "$source_path" -o "$temporary" -s 1920 -q 8 {lock_fd}>&-
   [[ -s $temporary ]]
   mv -f "$temporary" "$poster"
-  find "$cache_dir" -maxdepth 1 -type f -name 'poster-*.jpg' ! -name "poster-$key.jpg" -delete
+  timeout -k 1 3 find "$cache_dir" -maxdepth 1 -type f -name 'poster-*.jpg' ! -name "poster-$key.jpg" -delete 2>/dev/null || true
 fi
 
-printf '%s\n' "$poster"
+printf '%s\n' "${poster:0:512}"

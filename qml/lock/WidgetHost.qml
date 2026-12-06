@@ -9,6 +9,7 @@ Item {
   property var stats: null
   property var lockConfig: null
   property real unit: 1
+  property string align: "center"
 
   readonly property string effectiveStyle: Widgets.effectiveStyle(
     String(root.config && root.config.type || ""),
@@ -48,6 +49,9 @@ Item {
       });
       loader.item.unit = Qt.binding(function () {
         return root.unit;
+      });
+      loader.item.align = Qt.binding(function () {
+        return root.align;
       });
     }
   }

@@ -8,6 +8,7 @@ Item {
   property string centerText: ""
   property color accent: Commons.Color.accent
   property color textColor: "#ffffff"
+  property string fontFamily: Style.font.family
   property int size: 54
 
   implicitWidth: root.size
@@ -52,7 +53,7 @@ Item {
     anchors.centerIn: parent
     text: root.centerText.length > 0 ? root.centerText : (Math.round(root.value) + "%")
     textFormat: Text.PlainText
-    font.family: Style.font.family
+    font.family: root.fontFamily
     font.pixelSize: Math.max(9, Math.round(root.size * 0.25))
     font.bold: true
     color: root.textColor

@@ -38,6 +38,57 @@ function effectiveStyle(type, style) {
   return s === "text" ? "text" : "card"
 }
 
+function supportedFormats(type) {
+  switch (type) {
+    case "clock":
+      return ["24h", "24h-sec", "12h", "12h-sec", "12h-compact"]
+    case "date":
+      return ["short", "medium", "full", "day-month", "numeric", "numeric-short", "iso", "weekday"]
+    case "weather":
+      return ["full", "compact", "temp", "place-temp"]
+    case "cpu":
+      return ["label", "percent", "decimal", "cores"]
+    case "memory":
+      return ["label", "percent", "used-percent", "full"]
+    case "memoryUsed":
+      return ["ratio", "used", "free", "full"]
+    case "disk":
+      return ["label", "percent", "used-free"]
+    case "diskFree":
+      return ["label", "compact", "full"]
+    case "battery":
+      return ["label", "percent", "status"]
+    case "currency":
+      return ["full", "pair", "value", "inverse"]
+    case "notifications":
+      return ["full", "short", "count", "hide-zero"]
+    case "uptime":
+      return ["short", "compact", "detailed"]
+    case "ip":
+      return ["full", "label", "masked"]
+    case "hostname":
+      return ["short", "upper", "user-host"]
+    case "load":
+      return ["1m", "value", "1m-5m-15m", "percent"]
+    case "network":
+      return ["both", "compact", "down", "up", "total"]
+    default:
+      return ["default"]
+  }
+}
+
+function defaultFormat(type) {
+  var list = supportedFormats(type)
+  return list.length > 0 ? list[0] : "default"
+}
+
+function effectiveFormat(type, fmt) {
+  var f = String(fmt || "")
+  var allowed = supportedFormats(type)
+  if (f.length > 0 && allowed.indexOf(f) >= 0) return f
+  return defaultFormat(type)
+}
+
 function isGraphicStyle(style) {
   return style === "gauge" || style === "pie" || style === "bar" || style === "bars" || style === "sparkline"
 }
@@ -170,6 +221,11 @@ function setZone(list, type, zone, preset) {
 
 function setStyle(list, type, style, preset) {
   return withPatch(list, type, preset, { style: effectiveStyle(type, style) })
+}
+
+function setFormat(list, type, fmt, preset) {
+  var chosen = effectiveFormat(type, fmt)
+  return withPatch(list, type, preset, { format: chosen === defaultFormat(type) ? null : chosen })
 }
 
 function setFontPx(list, type, value, preset) {

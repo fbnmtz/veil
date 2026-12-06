@@ -2,6 +2,7 @@ import QtQuick
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
+import "../../js/LoginStyles.js" as LoginStyles
 
 Item {
   id: root
@@ -43,112 +44,62 @@ Item {
       stats.refreshAll();
   }
 
+  readonly property bool veilEnabled: !root.config || root.config.enabled !== false
+  readonly property string uiFontFamily: root.veilEnabled && root.config && root.config.fontFamily && String(root.config.fontFamily).length > 0
+    ? String(root.config.fontFamily)
+    : Style.font.family
   readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
   readonly property var passwordConfig: root.config && root.config.password ? root.config.password : ({})
-  readonly property string passwordStyle: String(root.passwordConfig.style || "outline")
-  readonly property int fieldWidth: root.clampInt(root.passwordConfig.width, 381, 200, 1200)
-  readonly property int fieldHeight: root.clampInt(root.passwordConfig.height, 67, 32, 200)
-  readonly property int outlineThickness: {
-    var w = root.passwordConfig.borderWidth;
-    if (w === undefined || w === null || !isFinite(Number(w)) || Number(w) < 0)
-      return root.passwordDefaultBorderWidth;
-    return Math.max(0, Math.round(Number(w)));
-  }
-  readonly property int passwordDefaultBorderWidth: {
-    switch (root.passwordStyle) {
-    case "minimal": return 0;
-    case "underline": return 2;
-    case "filled": return 0;
-    case "glass": return 1;
-    default: return 3;
-    }
-  }
-  readonly property real passwordRadius: {
-    var r = root.passwordConfig.radius;
-    if (r !== undefined && r !== null && isFinite(Number(r)) && Number(r) >= 0)
-      return Number(r);
-    // -1 = follow theme; "pill" => fully rounded
-    if (root.passwordStyle === "pill")
-      return root.fieldHeight / 2;
-    return Style.cornerRadius;
-  }
-  readonly property int passwordPadding: root.clampInt(root.passwordConfig.padding, 18, 0, 60)
-  readonly property real passwordFontScale: {
-    var v = Number(root.passwordConfig.fontScale);
-    return isFinite(v) ? Math.max(0.5, Math.min(2.0, v)) : 1.0;
-  }
-  readonly property color passwordBackground: {
-    var c = String(root.passwordConfig.background || "");
-    if (c.length > 0)
-      return c;
-    // style-specific default fill
-    switch (root.passwordStyle) {
-    case "filled": return Commons.Color.lock.background;
-    case "glass": return Qt.rgba(Commons.Color.lock.background.r, Commons.Color.lock.background.g, Commons.Color.lock.background.b, Math.max(0.0, Commons.Color.lock.background.a * 0.6));
-    case "minimal":
-    case "underline": return "transparent";
-    default: return Commons.Color.lock.background;
-    }
-  }
-  readonly property color passwordBorderColor: {
-    var c = String(root.passwordConfig.borderColor || "");
-    if (c.length > 0)
-      return c;
-    return root.errorState ? Commons.Color.lock.borderError : Commons.Color.lock.borderActive;
-  }
-  readonly property color passwordTextColor: {
-    var c = String(root.passwordConfig.textColor || "");
-    return c.length > 0 ? c : Commons.Color.lock.text;
-  }
-  readonly property color passwordPlaceholderColor: {
-    var c = String(root.passwordConfig.placeholderColor || "");
-    return c.length > 0 ? c : Commons.Color.lock.placeholder;
-  }
-  readonly property color passwordTextErrorColor: {
-    var c = String(root.passwordConfig.textColor || "");
-    return c.length > 0 ? c : Commons.Color.lock.textError;
-  }
-
-  function clampInt(value, fallback, lo, hi) {
-    var n = Number(value);
-    if (!isFinite(n))
-      return fallback;
-    return Math.max(lo, Math.min(hi, Math.round(n)));
-  }
+  readonly property var pwSpec: LoginStyles.resolvePasswordSpec(
+    root.passwordConfig,
+    Commons.Color.lock,
+    Style.cornerRadius,
+    root.errorState,
+    0
+  )
+  readonly property string passwordStyle: root.veilEnabled ? root.pwSpec.style : "outline"
+  readonly property int fieldWidth: root.veilEnabled ? root.pwSpec.width : 381
+  readonly property int fieldHeight: root.veilEnabled ? root.pwSpec.height : 67
+  readonly property int outlineThickness: root.veilEnabled ? root.pwSpec.borderWidth : 3
+  readonly property real passwordRadius: root.veilEnabled ? root.pwSpec.radius : Style.cornerRadius
+  readonly property int passwordPadding: root.veilEnabled ? root.pwSpec.padding : 0
+  readonly property real passwordFontScale: root.veilEnabled ? root.pwSpec.fontScale : 1.0
+  readonly property color passwordBackground: root.veilEnabled ? root.pwSpec.background : Commons.Color.lock.background
+  readonly property color passwordBorderColor: root.veilEnabled ? root.pwSpec.borderColor : (root.errorState ? Commons.Color.lock.borderError : Commons.Color.lock.borderActive)
+  readonly property color passwordTextColor: root.veilEnabled ? root.pwSpec.textColor : Commons.Color.lock.text
+  readonly property color passwordPlaceholderColor: root.veilEnabled ? root.pwSpec.placeholderColor : Commons.Color.lock.placeholder
+  readonly property color passwordTextErrorColor: root.veilEnabled ? root.pwSpec.textColor : Commons.Color.lock.textError
 
   readonly property int fieldFontSize: Math.round(Style.font.heading * 1.125 * root.passwordFontScale)
   readonly property int passwordDotFontSize: Math.round(Style.font.heading * 1.33 * root.passwordFontScale)
   readonly property int passwordDotLetterSpacing: Math.round(Style.font.heading * 0.19)
-  // Space to keep clear on each side of the field for the fingerprint icon
-  // (icon width plus a gap) so the centered dots never run under it.
-  readonly property real fingerprintReserve: fingerprintConfigured ? Math.round(fingerprintIcon.implicitWidth + 12) : 0
+  readonly property bool arrowVisible: root.veilEnabled && root.pwSpec.showArrow && !root.fingerprintConfigured
+  readonly property real arrowReserve: root.arrowVisible ? Math.round(arrowHint.implicitWidth + 12) : 0
+  readonly property bool leftAlignedInput: root.veilEnabled && root.pwSpec.inputAlign === "left"
+  // Space to keep clear on each side of the field for the fingerprint or OS submit icon
+  // so centered dots never run under it.
+  readonly property real fingerprintReserve: fingerprintConfigured ? Math.round(fingerprintIcon.implicitWidth + 12) : (!root.leftAlignedInput ? root.arrowReserve : 0)
   readonly property real passwordDotScale: dotMetrics.advanceWidth > 0 ? Math.min(1, (passwordInput.width - 4) / dotMetrics.advanceWidth) : 1
   readonly property bool showPasswordCursor: inputEnabled && !authenticatingPassword && failureMessage.length === 0
   readonly property bool errorState: failureMessage.length > 0
   readonly property var inputBorderSpec: {
-    var color = root.passwordBorderColor;
-    var w = root.outlineThickness;
-    // explicit custom border color overrides theme tokens; error still wins
-    if (root.errorState)
-      color = (root.passwordConfig.borderColor && String(root.passwordConfig.borderColor).length > 0) ? root.passwordBorderColor : Commons.Color.lock.borderError;
-    switch (root.passwordStyle) {
-    case "minimal":
-      return Border.none();
-    case "underline":
-      return Border.flat(color, [0, 0, w > 0 ? w : 2, 0]);
-    case "filled":
-      return w > 0 ? Border.flat(color, w) : Border.none();
-    default:
-      return Border.flat(color, w);
+    if (!root.veilEnabled) {
+      return root.errorState
+        ? Border.surfaceSpec("lock", "border-error", Commons.Color.lock.borderError, root.outlineThickness, "border-alpha")
+        : Border.surfaceSpec("lock", "border-active", Commons.Color.lock.borderActive, root.outlineThickness, "border-alpha");
     }
+    var e = root.pwSpec.borderEdges;
+    if (e[0] === 0 && e[1] === 0 && e[2] === 0 && e[3] === 0)
+      return Border.none();
+    return Border.flat(root.passwordBorderColor, e);
   }
 
   readonly property real scrimDim: {
     var value = root.config ? Number(root.config.background.dim) : 0.35;
     return isFinite(value) ? Math.max(0, Math.min(1, value)) : 0.35;
   }
-  readonly property bool scrimVisible: !root.config || root.config.background.scrim !== false
-  readonly property bool glintVisible: root.loadBackground && !Style.reduceMotion && (!root.config || (root.config.animations.enabled !== false && root.config.animations.glint !== false && root.config.background.animation === "glint"))
+  readonly property bool scrimVisible: root.veilEnabled && (!root.config || root.config.background.scrim !== false)
+  readonly property bool glintVisible: root.veilEnabled && root.loadBackground && !Style.reduceMotion && (!root.config || (root.config.animations.enabled !== false && root.config.animations.glint !== false && root.config.background.animation === "glint"))
 
   signal submitPassword(string password)
   signal passwordTextEdited(string password)
@@ -364,6 +315,7 @@ Item {
       width: root.fieldWidth
       height: root.fieldHeight
       anchors.centerIn: parent
+      anchors.verticalCenterOffset: root.veilEnabled ? Math.round(parent.height * Number(root.pwSpec.verticalBias || 0)) : 0
       color: root.passwordBackground
       borderSpec: root.inputBorderSpec
       radius: root.passwordRadius
@@ -372,12 +324,12 @@ Item {
       TextInput {
         id: passwordInput
         anchors.fill: parent
-        anchors.topMargin: inputField.borderTop + root.passwordPadding
-        anchors.rightMargin: inputField.borderRight + root.passwordPadding + root.fingerprintReserve
-        anchors.bottomMargin: inputField.borderBottom + root.passwordPadding
-        anchors.leftMargin: inputField.borderLeft + root.passwordPadding + root.fingerprintReserve
+        anchors.topMargin: inputField.borderTop + (root.leftAlignedInput ? Math.min(root.passwordPadding, 6) : root.passwordPadding)
+        anchors.rightMargin: inputField.borderRight + (root.veilEnabled ? root.passwordPadding : 18) + (root.leftAlignedInput ? root.arrowReserve : root.fingerprintReserve)
+        anchors.bottomMargin: inputField.borderBottom + (root.leftAlignedInput ? Math.min(root.passwordPadding, 6) : root.passwordPadding)
+        anchors.leftMargin: inputField.borderLeft + (root.veilEnabled ? root.passwordPadding : 18) + root.fingerprintReserve
         verticalAlignment: TextInput.AlignVCenter
-        horizontalAlignment: TextInput.AlignHCenter
+        horizontalAlignment: root.leftAlignedInput ? TextInput.AlignLeft : TextInput.AlignHCenter
         activeFocusOnPress: true
         clip: true
         enabled: root.inputEnabled && !root.authenticatingPassword
@@ -388,7 +340,7 @@ Item {
         color: root.passwordTextColor
         selectionColor: Commons.Color.lock.selection
         selectedTextColor: root.passwordTextColor
-        font.family: Style.font.family
+        font.family: root.uiFontFamily
         font.pixelSize: text.length > 0 ? Math.max(1, Math.floor(root.passwordDotFontSize * root.passwordDotScale)) : root.fieldFontSize
         font.letterSpacing: text.length > 0 ? root.passwordDotLetterSpacing * root.passwordDotScale : 0
         cursorVisible: activeFocus && root.showPasswordCursor && text.length > 0
@@ -433,10 +385,10 @@ Item {
         text: root.authenticatingPassword ? Commons.I18n.t("lock.checking") : (root.failureMessage.length > 0 ? root.failureMessage : root.placeholderText)
         visible: passwordInput.text.length === 0
         color: root.authenticatingPassword ? root.passwordTextColor : (root.failureMessage.length > 0 ? root.passwordTextErrorColor : root.passwordPlaceholderColor)
-        font.family: Style.font.family
+        font.family: root.uiFontFamily
         font.pixelSize: root.fieldFontSize
         font.italic: !root.authenticatingPassword && root.failureMessage.length > 0
-        horizontalAlignment: Text.AlignHCenter
+        horizontalAlignment: root.leftAlignedInput ? Text.AlignLeft : Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
       }
@@ -456,6 +408,32 @@ Item {
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
       }
+
+      Text {
+        id: arrowHint
+        textFormat: Text.PlainText
+        anchors.right: parent.right
+        anchors.rightMargin: inputField.borderRight + 14
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.arrowVisible
+        text: "󰁔"
+        color: passwordInput.text.length > 0 ? root.passwordTextColor : root.passwordPlaceholderColor
+        font.family: Style.font.family
+        font.pixelSize: Math.round(root.fieldFontSize * 1.05)
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+
+        MouseArea {
+          anchors.fill: parent
+          cursorShape: Qt.PointingHandCursor
+          onClicked: {
+            var submitted = root.passwordText;
+            root.passwordTextEdited("");
+            if (submitted.length > 0)
+              root.submitPassword(submitted);
+          }
+        }
+      }
     }
 
     Text {
@@ -467,7 +445,7 @@ Item {
       visible: root.fingerprintConfigured && root.fingerprintUnavailable
       text: Commons.I18n.t("lock.fingerprintUnavailable")
       color: Commons.Color.lock.textError
-      font.family: Style.font.family
+      font.family: root.uiFontFamily
       font.pixelSize: Style.font.heading
       font.italic: true
       horizontalAlignment: Text.AlignHCenter

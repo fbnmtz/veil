@@ -5,4 +5,4 @@
 
 set -uo pipefail
 
-exec omarchy-hyprland-session-lock-stranded "$PPID"
+exec timeout -k 1 4 omarchy-hyprland-session-lock-stranded "$PPID"

@@ -30,49 +30,58 @@ function pushSample(list, value, limit) {
 
 function assign(root, text) {
   var data = parseLines(text)
-  var idle = number(data.cpu_idle, -1)
-  var total = number(data.cpu_total, -1)
 
-  // --bar-widget returns cumulative /proc/stat counters. The first sample has
-  // no predecessor, so keep the last known value instead of showing a spike.
-  if (root.lastIdle >= 0 && total > root.lastTotal) {
-    var delta = total - root.lastTotal
-    var busy = 1 - (idle - root.lastIdle) / delta
-    root.cpu = clampPercent(busy * 100)
+  if (data.hasOwnProperty("cpu_idle") && data.hasOwnProperty("cpu_total")) {
+    var idle = number(data.cpu_idle, -1)
+    var total = number(data.cpu_total, -1)
+    // --bar-widget returns cumulative /proc/stat counters. The first sample has
+    // no predecessor, so keep the last known value instead of showing a spike.
+    if (root.lastIdle >= 0 && total > root.lastTotal) {
+      var delta = total - root.lastTotal
+      var busy = 1 - (idle - root.lastIdle) / delta
+      root.cpu = clampPercent(busy * 100)
+    }
+    root.lastIdle = idle
+    root.lastTotal = total
+    root.cpuHistory = pushSample(root.cpuHistory, root.cpu, 14)
   }
-  root.lastIdle = idle
-  root.lastTotal = total
 
-  root.memory = clampPercent(data.memory)
-  root.disk = clampPercent(data.disk)
-  root.ipAddress = data.ip || ""
-  root.uptimeSeconds = number(data.uptime, 0)
-  root.cpuCores = Math.max(1, Math.round(number(data.cpuCores, 1)))
-
-  root.hostname = data.hostname || ""
-  root.load1 = number(data.load, 0)
-  root.loadPercent = clampPercent(root.load1 / root.cpuCores * 100)
-  root.diskFreeBytes = number(data.diskFree, 0)
-  root.memTotalKb = number(data.memTotal, 0)
-  root.memAvailKb = number(data.memAvail, 0)
-
-  var rx = number(data.netRx, 0)
-  var tx = number(data.netTx, 0)
-  var now = Date.now()
-  if (root.lastNetAt > 0 && now > root.lastNetAt) {
-    var seconds = (now - root.lastNetAt) / 1000
-    root.netDown = Math.max(0, (rx - root.lastRx) / seconds)
-    root.netUp = Math.max(0, (tx - root.lastTx) / seconds)
+  if (data.hasOwnProperty("memory")) {
+    root.memory = clampPercent(data.memory)
+    root.memoryHistory = pushSample(root.memoryHistory, root.memory, 14)
   }
-  root.lastRx = rx
-  root.lastTx = tx
-  root.lastNetAt = now
+  if (data.hasOwnProperty("disk")) root.disk = clampPercent(data.disk)
+  if (data.hasOwnProperty("ip")) root.ipAddress = data.ip || ""
+  if (data.hasOwnProperty("uptime")) root.uptimeSeconds = number(data.uptime, 0)
+  if (data.hasOwnProperty("cpuCores")) root.cpuCores = Math.max(1, Math.round(number(data.cpuCores, 1)))
+  if (data.hasOwnProperty("hostname")) root.hostname = data.hostname || ""
 
-  // Reassign fresh array references so QML chart bindings repaint on every sample.
-  root.cpuHistory = pushSample(root.cpuHistory, root.cpu, 14)
-  root.memoryHistory = pushSample(root.memoryHistory, root.memory, 14)
-  root.loadHistory = pushSample(root.loadHistory, root.loadPercent, 14)
-  root.netHistory = pushSample(root.netHistory, Math.round((root.netDown + root.netUp) / 1024), 14)
+  if (data.hasOwnProperty("load")) {
+    root.load1 = number(data.load, 0)
+    root.load5 = number(data.load5, 0)
+    root.load15 = number(data.load15, 0)
+    root.loadPercent = clampPercent(root.load1 / root.cpuCores * 100)
+    root.loadHistory = pushSample(root.loadHistory, root.loadPercent, 14)
+  }
+
+  if (data.hasOwnProperty("diskFree")) root.diskFreeBytes = number(data.diskFree, 0)
+  if (data.hasOwnProperty("memTotal")) root.memTotalKb = number(data.memTotal, 0)
+  if (data.hasOwnProperty("memAvail")) root.memAvailKb = number(data.memAvail, 0)
+
+  if (data.hasOwnProperty("netRx") && data.hasOwnProperty("netTx")) {
+    var rx = number(data.netRx, 0)
+    var tx = number(data.netTx, 0)
+    var now = Date.now()
+    if (root.lastNetAt > 0 && now > root.lastNetAt) {
+      var seconds = (now - root.lastNetAt) / 1000
+      root.netDown = Math.max(0, (rx - root.lastRx) / seconds)
+      root.netUp = Math.max(0, (tx - root.lastTx) / seconds)
+    }
+    root.lastRx = rx
+    root.lastTx = tx
+    root.lastNetAt = now
+    root.netHistory = pushSample(root.netHistory, Math.round((root.netDown + root.netUp) / 1024), 14)
+  }
 }
 
 function bytesText(bytes) {
@@ -98,22 +107,59 @@ function memoryText(totalKb, availableKb) {
   return (used / 1048576).toFixed(1).replace(".", ",") + "/" + Math.round(total / 1048576) + " GiB"
 }
 
-function currencyText(from, to, text) {
+function currencySymbol(code) {
+  switch (String(code || "").toUpperCase()) {
+    case "BRL": return "R$ "
+    case "USD": return "$ "
+    case "EUR": return "€ "
+    case "GBP": return "£ "
+    case "JPY": return "¥ "
+    case "BTC": return "₿ "
+    case "ETH": return "Ξ "
+    default: return (code || "") + " "
+  }
+}
+
+function formatRate(rate) {
+  var r = Math.max(0, number(rate, 0))
+  if (r === 0) return "0,00"
+  var digits = 2
+  if (r < 0.0001) digits = 8
+  else if (r < 0.01) digits = 6
+  else if (r < 1) digits = 4
+  var fixed = r.toFixed(digits)
+  var parts = fixed.split(".")
+  var intPart = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".")
+  return parts.length > 1 ? (intPart + "," + parts[1]) : intPart
+}
+
+function currencyData(from, to, text) {
   var parsed = {}
   try {
     parsed = JSON.parse(String(text || ""))
   } catch (error) {
-    return ""
+    return null
   }
 
   var rate = number(parsed.rates && parsed.rates[to], 0)
-  if (!(rate > 0)) return ""
+  if (!(rate > 0)) return null
 
-  var safeFrom = /^[A-Z]{3}$/.test(from) ? from : "USD"
-  var safeTo = /^[A-Z]{3}$/.test(to) ? to : "BRL"
-  var value = rate.toFixed(2).replace(".", ",")
-  var symbol = safeTo === "BRL" ? "R$ " : safeTo + " "
-  return safeFrom + "→" + safeTo + "  " + symbol + value + "  (" + (parsed.date || "") + ")"
+  var safeFrom = /^[A-Z0-9]{2,8}$/.test(from) ? from : "USD"
+  var safeTo = /^[A-Z0-9]{2,8}$/.test(to) ? to : "BRL"
+  var value = formatRate(rate)
+  var symbol = currencySymbol(safeTo)
+  return {
+    from: safeFrom,
+    to: safeTo,
+    rate: rate,
+    date: String(parsed.date || ""),
+    text: safeFrom + "→" + safeTo + "  " + symbol + value + (parsed.date ? "  (" + parsed.date + ")" : "")
+  }
+}
+
+function currencyText(from, to, text) {
+  var info = currencyData(from, to, text)
+  return info ? info.text : ""
 }
 
 function uptimeText(seconds) {

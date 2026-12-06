@@ -14,6 +14,8 @@ QtObject {
   property string path: Quickshell.env("HOME") + "/.config/omarchy/lock.json"
   property var data: Presets.defaultConfig()
 
+  readonly property bool enabled: root.data.enabled !== false
+  readonly property string fontFamily: root.data.fontFamily ? String(root.data.fontFamily) : ""
   readonly property var widgets: root.data.widgets || []
   readonly property var background: root.data.background || {}
   readonly property var password: root.data.password || {}
@@ -25,7 +27,10 @@ QtObject {
   readonly property var user: root.data.user || {}
 
   // 0 means "never blank"; negative or malformed values fall back to 180 s.
+  // When Veil customizations are toggled off, restore stock omarchy.lock's 5 s blank timer.
   readonly property int blankAfterSeconds: {
+    if (!root.enabled)
+      return 5;
     var value = Number(root.display.blankAfterSeconds);
     if (!isFinite(value) || value < 0)
       return 180;
@@ -64,6 +69,8 @@ QtObject {
   }
 
   function widgetsFor(zone) {
+    if (!root.enabled)
+      return [];
     var result = [];
     var list = root.widgets;
 

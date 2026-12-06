@@ -196,9 +196,9 @@ Item {
     beginLock();
   }
 
-  function refreshStandardBackground() {
+  function refreshStandardBackground(forceSystemDefault) {
     var bg = lockConfig.background || {};
-    var raw = bg.imagePath ? String(bg.imagePath) : "";
+    var raw = !forceSystemDefault && bg.imagePath ? String(bg.imagePath) : "";
     // `imagePath` customizes the lock image; a malformed value (e.g. a stray
     // multi-line paste or a hand-edited config) must not poison `backgroundPath`
     // and break the theme image AND the video poster. Recover a single absolute
@@ -221,6 +221,10 @@ Item {
   }
 
   function refreshBackground() {
+    if (!lockConfig.enabled) {
+      root.refreshStandardBackground(true);
+      return;
+    }
     var v = lockConfig.vendor || {};
     if (v.enabled === true && String(v.id || "").length > 0) {
       root.lastVendorHour = new Date().getHours();
@@ -344,7 +348,7 @@ Item {
     Qt.callLater(function () {
       root.refreshBackground();
       root.refreshFingerprintStatus();
-      if (lockConfig.user && lockConfig.user.enabled === true)
+      if (lockConfig.enabled && lockConfig.user && lockConfig.user.enabled === true)
         root.refreshUserInfo();
     });
 
@@ -928,7 +932,7 @@ Item {
     id: vendorHourTimer
     interval: 30000
     repeat: true
-    running: (root.locked || root.previewVisible) && lockConfig.vendor && lockConfig.vendor.enabled === true && String(lockConfig.vendor.hourMode || "auto") === "auto"
+    running: lockConfig.enabled && (root.locked || root.previewVisible) && lockConfig.vendor && lockConfig.vendor.enabled === true && String(lockConfig.vendor.hourMode || "auto") === "auto"
     onTriggered: {
       var nowHour = new Date().getHours();
       if (nowHour !== root.lastVendorHour)
@@ -975,7 +979,7 @@ Item {
         }
       }
       if (!applied)
-        root.refreshStandardBackground();
+        root.refreshStandardBackground(false);
       if (root.vendorResolveQueued) {
         root.vendorResolveQueued = false;
         root.refreshBackground();
@@ -1257,6 +1261,7 @@ Item {
         fingerprintUnavailable: root.fingerprintUnavailable,
         authenticating: root.authenticating,
         configPath: lockConfig.path,
+        veilEnabled: lockConfig.enabled,
         blankAfterSeconds: lockConfig.blankAfterSeconds,
         blankEnabled: root.blankTimerEnabled,
         lastEvent: root.lastEvent,
@@ -1267,7 +1272,8 @@ Item {
     function preview(): string {
       root.refreshBackground();
       root.refreshFingerprintStatus();
-      root.refreshUserInfo();
+      if (lockConfig.enabled)
+        root.refreshUserInfo();
       root.previewVisible = true;
       return "ok";
     }

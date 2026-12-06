@@ -11,11 +11,11 @@ explicit=${3:-}
 theme_folder=${4:-}
 
 if [[ $kind == "file" && -n $explicit ]]; then
-  printf '%s\n' "$explicit"
+  printf '%s\n' "${explicit:0:512}"
   exit 0
 fi
 
-[[ $index =~ ^[0-9]+$ ]] || index=0
+[[ $index =~ ^[0-9]+$ && ${#index} -le 4 ]] || index=0
 
 case $kind in
   loop) sub_rel="backgrounds/loops" ;;
@@ -24,7 +24,7 @@ esac
 
 dir=""
 if [[ -n $theme_folder ]]; then
-  if [[ $theme_folder != */* && $theme_folder != .* ]]; then
+  if [[ ${#theme_folder} -le 64 && $theme_folder != */* && $theme_folder != .* ]]; then
     for base in \
       "${HOME}/.config/omarchy/themes" \
       "${OMARCHY_PATH:-/usr/share/omarchy}/themes" \
@@ -41,6 +41,6 @@ fi
 
 [[ -n $dir && -d $dir ]] || exit 0
 
-find "$dir" -maxdepth 1 -type f \
+timeout -k 1 3 find "$dir" -maxdepth 1 -type f \
   \( -iname '*.mp4' -o -iname '*.m4v' -o -iname '*.mov' -o -iname '*.webm' -o -iname '*.mkv' -o -iname '*.avi' \) \
-  -print 2>/dev/null | sort | sed -n "$((index + 1))p"
+  -print 2>/dev/null | sort | head -n 200 | sed -n "$((index + 1))p" | head -c 512

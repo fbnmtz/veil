@@ -59,6 +59,7 @@ Panel {
     onFileChanged: configFileWatcher.reload()
   }
 
+  readonly property bool veilEnabled: root.cfg.enabled !== false
   readonly property string backgroundSource: String(root.setting("background", "source", "theme"))
   readonly property string backgroundTheme: String(root.setting("background", "theme", ""))
   readonly property string videoKind: String(root.setting("background", "videoKind", "intro"))
@@ -977,6 +978,7 @@ Panel {
     text: "󰌾"
     tooltipText: strings.t("tooltip.bar")
     active: root.opened
+    useActiveColor: false
     onPressed: function (buttonCode) {
       if (buttonCode === Qt.RightButton)
         root.preview();
@@ -1033,7 +1035,10 @@ Panel {
             width: parent.width
             title: strings.t("hero.title")
             detail: root.themeName.length > 0 ? root.themeName : ""
+            iconOpacity: root.veilEnabled ? 1.0 : 0.45
             meta: {
+              if (!root.veilEnabled)
+                return strings.t("veil.defaultActiveMeta");
               if (root.vendorEnabled) {
                 var styleObj = root.activeVendorStyleObj();
                 return strings.t("tab.vendors") + " · " + (styleObj ? styleObj.label : root.vendorStyle);
@@ -1043,31 +1048,17 @@ Panel {
               return strings.t("background.theme") + (root.selectedImageName.length > 0 ? " · " + root.selectedImageName : "");
             }
             iconComponent: Component {
-              Item {
-                width: Style.space(44)
-                height: width
-
-                Rectangle {
-                  anchors.fill: parent
-                  radius: Style.cornerRadius
-                  color: Style.selectedFillFor(Commons.Color.accent, Commons.Color.accent)
-                  border.width: Math.max(1, Style.space(1))
-                  border.color: Style.selectedBorderFor(Commons.Color.accent, Commons.Color.accent)
-
-                  Text {
-                    anchors.centerIn: parent
-                    textFormat: Text.PlainText
-                    text: "󰌾"
-                    color: Commons.Color.accent
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.title
-                  }
-                }
+              Text {
+                textFormat: Text.PlainText
+                text: "󰌾"
+                color: Commons.Color.popups.text
+                font.family: Style.font.family
+                font.pixelSize: Style.font.display
               }
             }
             trailingControl: Component {
               Row {
-                spacing: Style.space(2)
+                spacing: Style.space(4)
 
                 PanelActionButton {
                   iconText: "󰈈"
@@ -1091,6 +1082,21 @@ Panel {
                   fontFamily: Style.font.family
                   foreground: Commons.Color.popups.text
                   onClicked: root.toggleLocation()
+                }
+
+                ToggleSwitch {
+                  id: veilEnableSwitch
+                  anchors.verticalCenter: parent.verticalCenter
+                  checked: root.veilEnabled
+                  interactive: true
+                  foreground: Commons.Color.popups.text
+                  accent: Commons.Color.accent
+                  onToggled: root.setValue("enabled", !root.veilEnabled)
+
+                  PanelToolTip {
+                    visible: veilEnableSwitch.containsMouse
+                    text: root.veilEnabled ? strings.t("veil.enabledTooltip") : strings.t("veil.disabledTooltip")
+                  }
                 }
               }
             }
@@ -1126,6 +1132,7 @@ Panel {
             id: backdropTab
             width: column.width
             visible: keyCatcher.activeTab === "backdrop"
+            opacity: root.veilEnabled ? 1.0 : 0.58
             panelRoot: root
             strings: root.translations
           }
@@ -1134,6 +1141,7 @@ Panel {
             id: loginTab
             width: column.width
             visible: keyCatcher.activeTab === "login"
+            opacity: root.veilEnabled ? 1.0 : 0.58
             panelRoot: root
             strings: root.translations
           }
@@ -1142,6 +1150,7 @@ Panel {
             id: widgetsTab
             width: column.width
             visible: keyCatcher.activeTab === "widgets"
+            opacity: root.veilEnabled ? 1.0 : 0.58
             panelRoot: root
             strings: root.translations
           }
@@ -1150,6 +1159,7 @@ Panel {
             id: behaviorTab
             width: column.width
             visible: keyCatcher.activeTab === "behavior"
+            opacity: root.veilEnabled ? 1.0 : 0.58
             panelRoot: root
             strings: root.translations
           }

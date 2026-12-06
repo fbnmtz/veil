@@ -15,6 +15,8 @@ from pathlib import Path
 import vendors as vendor_registry
 
 DEFAULTS = {
+    "enabled": True,
+    "fontFamily": "",
     "background": {
         "source": "theme",
         "theme": "",
@@ -72,8 +74,16 @@ DEFAULTS = {
 
 # No pre-configured "models". The user picks the background and widgets.
 SOURCES = {"theme", "video"}
-PASSWORD_STYLES = {"outline", "filled", "underline", "minimal", "pill", "glass"}
-USER_LAYOUTS = {"above", "card", "compact"}
+PASSWORD_STYLES = {
+    "outline", "filled", "underline", "minimal", "pill", "glass",
+    "windows", "win10", "win7", "win98",
+    "macos", "gnome", "kde", "cinnamon", "unity", "xfce", "deepin",
+}
+USER_LAYOUTS = {
+    "above", "card", "compact",
+    "windows", "win10", "win7", "win98",
+    "macos", "gnome", "kde", "cinnamon", "unity", "xfce", "deepin",
+}
 USER_AVATAR_SHAPES = {"circle", "rounded", "square"}
 USER_NAME_MODES = {"auto", "username", "custom"}
 VIDEO_KINDS = {"intro", "loop", "file"}
@@ -88,6 +98,24 @@ ZONES = {
     "bottom-left", "bottom-center", "bottom-right", "belly",
 }
 STYLES = {"text", "card", "gauge", "pie", "bar", "bars", "sparkline"}
+WIDGET_FORMATS_BY_TYPE = {
+    "clock": {"24h", "24h-sec", "12h", "12h-sec", "12h-compact"},
+    "date": {"short", "medium", "full", "day-month", "numeric", "numeric-short", "iso", "weekday"},
+    "weather": {"full", "compact", "temp", "place-temp"},
+    "cpu": {"label", "percent", "decimal", "cores"},
+    "memory": {"label", "percent", "used-percent", "full"},
+    "memoryUsed": {"ratio", "used", "free", "full"},
+    "disk": {"label", "percent", "used-free"},
+    "diskFree": {"label", "compact", "full"},
+    "battery": {"label", "percent", "status"},
+    "currency": {"full", "pair", "value", "inverse"},
+    "notifications": {"full", "short", "count", "hide-zero"},
+    "uptime": {"short", "compact", "detailed"},
+    "ip": {"full", "label", "masked"},
+    "hostname": {"short", "upper", "user-host"},
+    "load": {"1m", "value", "1m-5m-15m", "percent"},
+    "network": {"both", "compact", "down", "up", "total"},
+}
 
 
 def config_path() -> Path:
@@ -147,8 +175,8 @@ def as_enum(value, allowed):
 
 
 def as_code(value):
-    if not isinstance(value, str) or len(value) != 3 or not value.isalpha():
-        raise ValueError("expected a 3-letter currency code")
+    if not isinstance(value, str) or not (2 <= len(value) <= 8) or not value.isalnum():
+        raise ValueError("expected a 2-8 character currency or crypto ticker")
     return value.upper()
 
 
@@ -219,11 +247,18 @@ def as_widgets(value):
                 entry["color"] = color
         if "fontPx" in item:
             entry["fontPx"] = as_int(item["fontPx"], 1, 500)
+        if "fontWeight" in item and item["fontWeight"]:
+            entry["fontWeight"] = as_enum(item["fontWeight"], FONT_WEIGHTS)
+        if "format" in item and item["format"]:
+            allowed_formats = WIDGET_FORMATS_BY_TYPE.get(widget_type, set())
+            entry["format"] = as_enum(item["format"], allowed_formats)
         result.append(entry)
     return result
 
 
 VALIDATORS = {
+    "enabled": as_bool,
+    "fontFamily": lambda v: as_font_family(v),
     "background.source": lambda v: as_enum(v, SOURCES),
     "background.theme": lambda v: as_slug_or_empty(v),
     "background.videoKind": lambda v: as_enum(v, VIDEO_KINDS),
@@ -267,7 +302,7 @@ VALIDATORS = {
     "user.avatarPath": as_path,
     "user.layout": lambda v: as_enum(v, USER_LAYOUTS),
     "user.avatarShape": lambda v: as_enum(v, USER_AVATAR_SHAPES),
-    "user.avatarSize": lambda v: as_int(v, 40, 180),
+    "user.avatarSize": lambda v: as_int(v, 24, 180),
     "user.borderWidth": lambda v: as_int(v, 0, 8),
     "user.borderColor": as_color_or_empty,
     "user.background": as_color_or_empty,
@@ -279,6 +314,17 @@ VALIDATORS = {
 
 
 SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+FONT_WEIGHTS = {"light", "normal", "medium", "semibold", "bold"}
+FONT_FAMILY_RE = re.compile(r"^[A-Za-z0-9 ._+-]{0,64}$")
+
+
+def as_font_family(value):
+    if not isinstance(value, str):
+        raise ValueError("expected a font family string")
+    cleaned = value.strip()
+    if cleaned and not FONT_FAMILY_RE.match(cleaned):
+        raise ValueError("invalid font family")
+    return cleaned
 
 
 def as_plain_label(value, max_len=64):
@@ -348,6 +394,13 @@ def apply_vendor(argv) -> int:
             if validator is not None:
                 pw_group[field] = validator(raw_val)
         data["password"] = pw_group
+    if isinstance(customizations.get("user"), dict):
+        user_group = dict(data.get("user") or {})
+        for field, raw_val in customizations["user"].items():
+            validator = VALIDATORS.get(f"user.{field}")
+            if validator is not None:
+                user_group[field] = validator(raw_val)
+        data["user"] = user_group
     if isinstance(customizations.get("appearance"), dict):
         app = customizations["appearance"]
         bg_group = dict(data.get("background") or {})
@@ -362,6 +415,10 @@ def apply_vendor(argv) -> int:
                 validator = VALIDATORS.get(f"animations.{field}")
                 if validator is not None:
                     anim_group[field] = validator(app[field])
+        if "fontFamily" in app:
+            data["fontFamily"] = as_font_family(app["fontFamily"])
+        else:
+            data["fontFamily"] = ""
         data["background"] = bg_group
         data["animations"] = anim_group
 
@@ -406,6 +463,7 @@ def main(argv) -> int:
         return 2
 
     saved = read_config(path)
+    was_vendor_enabled = bool((saved.get("vendor") or {}).get("enabled", False))
     data = merge(DEFAULTS, saved)
     section, _, field = key.partition(".")
     if value is None:
@@ -423,6 +481,13 @@ def main(argv) -> int:
         data[section] = group
     else:
         data[section] = value
+
+    # Returning from Vendor mode to Theme mode restores default login styling so
+    # vendor-specific password, user, and font settings do not leak into theme mode.
+    if key == "vendor.enabled" and value is False and was_vendor_enabled:
+        data["password"] = dict(DEFAULTS["password"])
+        data["user"] = dict(DEFAULTS["user"])
+        data["fontFamily"] = DEFAULTS["fontFamily"]
 
     try:
         write_config(path, data)

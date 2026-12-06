@@ -2,10 +2,11 @@ import QtQuick
 import qs.Commons
 import qs.Commons as Commons
 import "../graphics"
+import "../../js/StatsModel.js" as Model
 import "../../js/Widgets.js" as Widgets
 
 // Renders a single lock-screen widget across text, card, gauge, pie,
-// progress bar, vertical bar chart, and sparkline styles.
+// progress bar, vertical bar chart, and sparkline styles with configurable formats.
 Item {
   id: root
 
@@ -13,11 +14,25 @@ Item {
   property var stats: null
   property var lockConfig: null
   property real unit: 1
+  property string align: "center"
 
   readonly property string type: String(root.config && root.config.type || "text")
   readonly property string style: Widgets.effectiveStyle(root.type, root.config && root.config.style || "text")
+  readonly property string format: Widgets.effectiveFormat(root.type, root.config && root.config.format || "")
   readonly property bool hero: String(root.config && root.config.size || "") === "hero"
   readonly property real customFontPx: Number(root.config && root.config.fontPx || 0)
+  readonly property int resolvedFontWeight: {
+    var w = String(root.config && root.config.fontWeight || "").toLowerCase();
+    if (w === "light") return Font.Light;
+    if (w === "normal") return Font.Normal;
+    if (w === "medium") return Font.Medium;
+    if (w === "semibold") return Font.DemiBold;
+    if (w === "bold") return Font.Bold;
+    return (root.hero || root.style !== "text") ? Font.Bold : Font.Normal;
+  }
+  readonly property string uiFontFamily: root.lockConfig && root.lockConfig.enabled !== false && root.lockConfig.fontFamily && String(root.lockConfig.fontFamily).length > 0
+    ? String(root.lockConfig.fontFamily)
+    : Style.font.family
 
   readonly property color valueColor: {
     var raw = root.config && root.config.color ? String(root.config.color) : "";
@@ -33,6 +48,182 @@ Item {
     if (root.customFontPx > 0)
       return Math.max(0.7, Math.min(2.0, (root.customFontPx * root.unit) / Math.max(1, Style.font.heading)));
     return 1.0;
+  }
+
+  function pad2(n) {
+    var v = Math.floor(Number(n) || 0);
+    return v < 10 ? "0" + v : String(v);
+  }
+
+  function commaNum(n, digits) {
+    return Number(n || 0).toFixed(digits).replace(".", ",");
+  }
+
+  function compactRate(bytesPerSec) {
+    var v = Math.max(0, Number(bytesPerSec) || 0);
+    var units = ["B", "K", "M", "G", "T"];
+    var idx = 0;
+    while (v >= 1024 && idx < units.length - 1) {
+      v /= 1024;
+      idx++;
+    }
+    var digits = v < 10 && idx > 0 ? v.toFixed(1) : String(Math.round(v));
+    return digits.replace(".", ",") + units[idx];
+  }
+
+  function formatClock() {
+    if (!root.stats || !root.stats.now)
+      return "";
+    var now = root.stats.now;
+    var globalSec = !!(root.lockConfig && root.lockConfig.clock && root.lockConfig.clock.seconds === true);
+    switch (root.format) {
+    case "24h-sec":
+      return Qt.formatTime(now, "HH:mm:ss");
+    case "12h":
+      return Qt.formatTime(now, globalSec ? "hh:mm:ss ap" : "hh:mm ap");
+    case "12h-sec":
+      return Qt.formatTime(now, "hh:mm:ss ap");
+    case "12h-compact":
+      return Qt.formatTime(now, "h:mm");
+    default:
+      return Qt.formatTime(now, globalSec ? "HH:mm:ss" : "HH:mm");
+    }
+  }
+
+  function formatDate() {
+    if (!root.stats || !root.stats.now)
+      return "";
+    var now = root.stats.now;
+    var shortDays = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+    var fullDays = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+    var shortMonths = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+    var fullMonths = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+    var d = now.getDate();
+    var m = now.getMonth();
+    var w = now.getDay();
+    var y = now.getFullYear();
+
+    switch (root.format) {
+    case "medium":
+      return fullDays[w] + ", " + d + " de " + fullMonths[m];
+    case "full":
+      return fullDays[w] + ", " + d + " de " + fullMonths[m] + " de " + y;
+    case "day-month":
+      return d + " de " + fullMonths[m];
+    case "numeric":
+      return pad2(d) + "/" + pad2(m + 1) + "/" + y;
+    case "numeric-short":
+      return pad2(d) + "/" + pad2(m + 1);
+    case "iso":
+      return y + "-" + pad2(m + 1) + "-" + pad2(d);
+    case "weekday":
+      return fullDays[w];
+    default:
+      return shortDays[w] + ", " + d + " " + shortMonths[m];
+    }
+  }
+
+  function formatWeather() {
+    var raw = String(root.stats && root.stats.weatherText || "").trim();
+    if (raw.length === 0)
+      return "";
+    var colon = raw.indexOf(": ");
+    var place = colon > 0 ? raw.slice(0, colon) : "";
+    var rest = colon > 0 ? raw.slice(colon + 2) : raw;
+    var tempMatch = rest.match(/[-+]?\d+(?:[.,]\d+)?\s*°\s*[CF]?/i);
+    var temp = tempMatch ? tempMatch[0].replace(/\s+/g, "") : "";
+
+    switch (root.format) {
+    case "compact":
+      return rest;
+    case "temp":
+      return temp.length > 0 ? temp : rest;
+    case "place-temp":
+      if (place.length > 0 && temp.length > 0)
+        return place + ": " + temp;
+      return temp.length > 0 ? temp : raw;
+    default:
+      return raw;
+    }
+  }
+
+  function formatCurrency() {
+    var raw = String(root.stats && root.stats.currencyText || "");
+    var rate = Number(root.stats && root.stats.currencyRate || 0);
+    var from = String(root.stats && root.stats.currencyFrom || "USD");
+    var to = String(root.stats && root.stats.currencyTo || "BRL");
+    var date = String(root.stats && root.stats.currencyDate || "");
+    if (!(rate > 0))
+      return raw;
+
+    var symbol = Model.currencySymbol(to);
+    var valText = Model.formatRate(rate);
+    switch (root.format) {
+    case "pair":
+      return from + "→" + to + "  " + symbol + valText;
+    case "value":
+      return symbol + valText;
+    case "inverse":
+      var inv = rate > 0 ? (1 / rate) : 0;
+      return "1 " + to + " = " + Model.formatRate(inv) + " " + from;
+    default:
+      return raw.length > 0 ? raw : (from + "→" + to + "  " + symbol + valText + (date.length > 0 ? "  (" + date + ")" : ""));
+    }
+  }
+
+  function formatUptime() {
+    var total = Math.max(0, Math.floor(Number(root.stats && root.stats.uptimeSeconds || 0)));
+    var shortText = String(root.stats && root.stats.uptimeText || "");
+    switch (root.format) {
+    case "compact":
+      return shortText;
+    case "detailed":
+      var days = Math.floor(total / 86400);
+      total -= days * 86400;
+      var hours = Math.floor(total / 3600);
+      total -= hours * 3600;
+      var mins = Math.floor(total / 60);
+      var secs = total % 60;
+      if (days > 0)
+        return days + "d " + hours + "h " + mins + "m";
+      if (hours > 0)
+        return hours + "h " + mins + "m " + secs + "s";
+      return mins + "m " + secs + "s";
+    default:
+      return "up " + shortText;
+    }
+  }
+
+  function formatIp() {
+    var ip = String(root.stats && root.stats.ipAddress || "");
+    if (ip.length === 0)
+      return "";
+    switch (root.format) {
+    case "label":
+      return "IP " + ip;
+    case "masked":
+      var parts = ip.split(".");
+      if (parts.length === 4)
+        return parts[0] + "." + parts[1] + "." + parts[2] + ".•••";
+      return ip;
+    default:
+      return ip;
+    }
+  }
+
+  function formatHostname() {
+    var host = String(root.stats && root.stats.hostname || "");
+    if (host.length === 0)
+      return "";
+    switch (root.format) {
+    case "upper":
+      return host.toUpperCase();
+    case "user-host":
+      var user = String(root.stats && root.stats.username || "");
+      return user.length > 0 ? (user + "@" + host) : host;
+    default:
+      return host;
+    }
   }
 
   readonly property real percent: {
@@ -81,8 +272,138 @@ Item {
     if (!root.stats)
       return "";
     if (root.type === "load")
-      return Number(root.stats.load1 || 0).toFixed(2).replace(".", ",");
+      return root.format === "percent" ? (Math.round(Math.max(0, root.percent)) + "%") : commaNum(root.stats.load1 || 0, 2);
+    if (root.type === "cpu" && root.format === "decimal")
+      return commaNum(root.stats.cpu || 0, 1) + "%";
     return Math.round(Math.max(0, root.percent)) + "%";
+  }
+
+  function formattedCpu(withLabel) {
+    var pct = Number(root.stats.cpu || 0);
+    var cores = Number(root.stats.cpuCores || 1);
+    switch (root.format) {
+    case "percent":
+      return Math.round(pct) + "%";
+    case "decimal":
+      return (withLabel ? "CPU " : "") + commaNum(pct, 1) + "%";
+    case "cores":
+      return (withLabel ? "CPU " : "") + Math.round(pct) + "% (" + cores + "c)";
+    default:
+      return (withLabel ? "CPU " : "") + Math.round(pct) + "%";
+    }
+  }
+
+  function formattedMemory(withLabel) {
+    var pct = Math.round(Number(root.stats.memory || 0));
+    var totalKb = Number(root.stats.memTotalKb || 0);
+    var availKb = Number(root.stats.memAvailKb || 0);
+    var usedGiB = totalKb > 0 ? commaNum(Math.max(0, totalKb - availKb) / 1048576, 1) : "";
+    var totalGiB = totalKb > 0 ? String(Math.round(totalKb / 1048576)) : "";
+    switch (root.format) {
+    case "percent":
+      return pct + "%";
+    case "used-percent":
+      return (withLabel ? "Mem " : "") + pct + "%" + (usedGiB.length > 0 ? " · " + usedGiB + " GiB" : "");
+    case "full":
+      return totalGiB.length > 0 ? (usedGiB + " / " + totalGiB + " GiB (" + pct + "%)") : (pct + "%");
+    default:
+      return (withLabel ? "Mem " : "") + pct + "%";
+    }
+  }
+
+  function formattedMemoryUsed(withLabel) {
+    var totalKb = Number(root.stats.memTotalKb || 0);
+    var availKb = Number(root.stats.memAvailKb || 0);
+    var pct = Math.round(Number(root.stats.memory || 0));
+    var usedGiB = totalKb > 0 ? commaNum(Math.max(0, totalKb - availKb) / 1048576, 1) : "";
+    var freeGiB = totalKb > 0 ? commaNum(availKb / 1048576, 1) : "";
+    var ratio = String(root.stats.memoryUsedText || "");
+    switch (root.format) {
+    case "used":
+      return usedGiB.length > 0 ? (usedGiB + " GiB") : ratio;
+    case "free":
+      return freeGiB.length > 0 ? (freeGiB + " GiB livre") : ratio;
+    case "full":
+      return ratio.length > 0 ? (ratio + " (" + pct + "%)") : (pct + "%");
+    default:
+      return ratio.length > 0 ? ((withLabel ? "Mem " : "") + ratio) : "";
+    }
+  }
+
+  function formattedDisk(withLabel) {
+    var pct = Math.round(Number(root.stats.disk || 0));
+    var freeTxt = String(root.stats.diskFreeText || "");
+    switch (root.format) {
+    case "percent":
+      return pct + "%";
+    case "used-free":
+      return (withLabel ? "Disco " : "") + pct + "%" + (freeTxt.length > 0 ? " · " + freeTxt + " livre" : "");
+    default:
+      return (withLabel ? "Disco " : "") + pct + "%";
+    }
+  }
+
+  function formattedDiskFree(withLabel) {
+    var freeTxt = String(root.stats.diskFreeText || "");
+    if (freeTxt.length === 0)
+      return "";
+    var freePct = Math.max(0, 100 - Math.round(Number(root.stats.disk || 0)));
+    switch (root.format) {
+    case "compact":
+      return freeTxt;
+    case "full":
+      return freeTxt + " livre (" + freePct + "%)";
+    default:
+      return (withLabel ? "Livre " : "") + freeTxt;
+    }
+  }
+
+  function formattedBattery(withLabel) {
+    var pct = Number(root.stats.batteryPercent !== undefined ? root.stats.batteryPercent : -1);
+    if (pct < 0)
+      return "";
+    switch (root.format) {
+    case "percent":
+      return pct + "%";
+    case "status":
+      return pct + "% (" + (root.stats.batteryDischarging ? "bateria" : "AC") + ")";
+    default:
+      return (withLabel ? "Bateria " : "") + pct + "%";
+    }
+  }
+
+  function formattedLoad(withLabel) {
+    var l1 = commaNum(root.stats.load1 || 0, 2);
+    var l5 = commaNum(root.stats.load5 || 0, 2);
+    var l15 = commaNum(root.stats.load15 || 0, 2);
+    var cores = Number(root.stats.cpuCores || 1);
+    switch (root.format) {
+    case "value":
+      return l1;
+    case "1m-5m-15m":
+      return l1 + " · " + l5 + " · " + l15;
+    case "percent":
+      return Math.round(Number(root.stats.loadPercent || 0)) + "% (" + cores + "c)";
+    default:
+      return (withLabel ? "Carga " : "") + l1;
+    }
+  }
+
+  function formattedNetwork() {
+    var down = String(root.stats.netDownText || "0 B/s");
+    var up = String(root.stats.netUpText || "0 B/s");
+    switch (root.format) {
+    case "compact":
+      return "↓" + compactRate(root.stats.netDown) + " ↑" + compactRate(root.stats.netUp);
+    case "down":
+      return "↓ " + down;
+    case "up":
+      return "↑ " + up;
+    case "total":
+      return "↕ " + Model.rateText((Number(root.stats.netDown || 0)) + (Number(root.stats.netUp || 0)));
+    default:
+      return "↓ " + down + "  ↑ " + up;
+    }
   }
 
   readonly property string valueText: {
@@ -90,44 +411,44 @@ Item {
       return "";
     switch (root.type) {
     case "clock":
-      if (!root.stats.now)
-        return "";
-      var withSeconds = root.lockConfig && root.lockConfig.clock && root.lockConfig.clock.seconds === true;
-      return Qt.formatTime(root.stats.now, withSeconds ? "HH:mm:ss" : "HH:mm");
+      return formatClock();
     case "date":
-      if (!root.stats.now)
-        return "";
-      var days = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
-      var months = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
-      return days[root.stats.now.getDay()] + ", " + root.stats.now.getDate() + " " + months[root.stats.now.getMonth()];
+      return formatDate();
     case "weather":
-      return String(root.stats.weatherText || "");
+      return formatWeather();
     case "cpu":
-      return "CPU " + Math.round(root.stats.cpu || 0) + "%";
+      return formattedCpu(true);
     case "memory":
-      return "Mem " + Math.round(root.stats.memory || 0) + "%";
+      return formattedMemory(true);
     case "disk":
-      return "Disco " + Math.round(root.stats.disk || 0) + "%";
+      return formattedDisk(true);
     case "battery":
-      return root.stats.batteryPercent >= 0 ? "Bateria " + root.stats.batteryPercent + "%" : "";
+      return formattedBattery(true);
     case "currency":
-      return String(root.stats.currencyText || "");
+      return formatCurrency();
     case "notifications":
-      return Number(root.stats.notificationCount || 0) + " notificações";
+      var n = Number(root.stats.notificationCount || 0);
+      if (root.format === "hide-zero" && n <= 0)
+        return "";
+      if (root.format === "count")
+        return String(n);
+      if (root.format === "short")
+        return n + " notif.";
+      return n === 1 ? "1 notificação" : (n + " notificações");
     case "uptime":
-      return "up " + String(root.stats.uptimeText || "");
+      return formatUptime();
     case "ip":
-      return String(root.stats.ipAddress || "");
+      return formatIp();
     case "hostname":
-      return String(root.stats.hostname || "");
+      return formatHostname();
     case "load":
-      return "Carga " + Number(root.stats.load1 || 0).toFixed(2).replace(".", ",");
+      return formattedLoad(true);
     case "diskFree":
-      return "Livre " + String(root.stats.diskFreeText || "");
+      return formattedDiskFree(true);
     case "memoryUsed":
-      return "Mem " + String(root.stats.memoryUsedText || "");
+      return formattedMemoryUsed(true);
     case "network":
-      return "↓ " + String(root.stats.netDownText || "0 B/s") + "  ↑ " + String(root.stats.netUpText || "0 B/s");
+      return formattedNetwork();
     default:
       return String(root.config && root.config.text || "");
     }
@@ -138,21 +459,21 @@ Item {
       return "";
     switch (root.type) {
     case "cpu":
-      return Math.round(root.stats.cpu || 0) + "%";
+      return formattedCpu(false);
     case "memory":
-      return Math.round(root.stats.memory || 0) + "%";
+      return formattedMemory(false);
     case "memoryUsed":
-      return String(root.stats.memoryUsedText || (Math.round(root.stats.memory || 0) + "%"));
+      return formattedMemoryUsed(false);
     case "disk":
-      return Math.round(root.stats.disk || 0) + "%";
+      return formattedDisk(false);
     case "diskFree":
-      return String(root.stats.diskFreeText || "");
+      return formattedDiskFree(false);
     case "battery":
-      return root.stats.batteryPercent >= 0 ? root.stats.batteryPercent + "%" : "";
+      return formattedBattery(false);
     case "load":
-      return Number(root.stats.load1 || 0).toFixed(2).replace(".", ",");
+      return formattedLoad(false);
     case "network":
-      return "↓ " + String(root.stats.netDownText || "0 B/s") + "  ↑ " + String(root.stats.netUpText || "0 B/s");
+      return formattedNetwork();
     default:
       return root.valueText;
     }
@@ -207,7 +528,6 @@ Item {
   implicitWidth: root.isBarStyle ? barLayout.implicitWidth : contentRow.implicitWidth
   implicitHeight: root.isBarStyle ? barLayout.implicitHeight : contentRow.implicitHeight
 
-  // Horizontal Progress Bar layout: label & value cleanly above the track
   Column {
     id: barLayout
     visible: root.isBarStyle && root.visibleValue
@@ -224,7 +544,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         text: (root.labelText.length > 0 ? root.labelText : root.type).toUpperCase()
         textFormat: Text.PlainText
-        font.family: Style.font.family
+        font.family: root.uiFontFamily
         font.pixelSize: Style.font.caption
         font.bold: true
         color: Qt.rgba(1, 1, 1, 0.65)
@@ -236,7 +556,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         text: root.graphicMetricText
         textFormat: Text.PlainText
-        font.family: Style.font.family
+        font.family: root.uiFontFamily
         font.pixelSize: Math.max(Style.font.bodySmall, Math.round(root.primaryFontPx * 0.85))
         font.bold: true
         color: root.valueColor
@@ -252,7 +572,6 @@ Item {
     }
   }
 
-  // Standard row layout: optional graphic on the left + crisp label/value on the right
   Row {
     id: contentRow
     visible: !root.isBarStyle && root.visibleValue
@@ -285,6 +604,7 @@ Item {
           centerText: root.gaugeCenterText
           accent: root.graphicAccent
           textColor: root.valueColor
+          fontFamily: root.uiFontFamily
         }
       }
 
@@ -326,27 +646,31 @@ Item {
       spacing: 2
 
       Text {
-        anchors.horizontalCenter: root.hasGraphic ? undefined : parent.horizontalCenter
+        anchors.left: !root.hasGraphic && root.align === "left" ? parent.left : undefined
+        anchors.right: !root.hasGraphic && root.align === "right" ? parent.right : undefined
+        anchors.horizontalCenter: !root.hasGraphic && root.align === "center" ? parent.horizontalCenter : undefined
         visible: (root.style !== "text" || root.labelText.length > 0) && root.visibleValue && (root.hasGraphic || root.labelText.length > 0)
         text: (root.labelText.length > 0 ? root.labelText : root.type).toUpperCase()
         textFormat: Text.PlainText
-        font.family: Style.font.family
+        font.family: root.uiFontFamily
         font.pixelSize: Style.font.caption
         font.bold: root.hasGraphic
         color: Qt.rgba(1, 1, 1, 0.60)
       }
 
       Text {
-        anchors.horizontalCenter: root.hasGraphic ? undefined : parent.horizontalCenter
+        anchors.left: !root.hasGraphic && root.align === "left" ? parent.left : undefined
+        anchors.right: !root.hasGraphic && root.align === "right" ? parent.right : undefined
+        anchors.horizontalCenter: !root.hasGraphic && root.align === "center" ? parent.horizontalCenter : undefined
         visible: root.visibleValue
         text: root.hasGraphic ? root.graphicMetricText : root.valueText
         textFormat: Text.PlainText
-        font.family: Style.font.family
+        font.family: root.uiFontFamily
         font.pixelSize: root.primaryFontPx
-        font.bold: root.hero || root.style !== "text"
+        font.weight: root.resolvedFontWeight
         color: root.valueColor
         style: root.style === "text" ? Text.Outline : Text.Normal
-        styleColor: Qt.rgba(0, 0, 0, 0.38)
+        styleColor: Qt.rgba(0, 0, 0, 0.28)
       }
     }
   }

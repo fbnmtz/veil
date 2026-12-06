@@ -61,14 +61,14 @@ list_themes() {
   local folders dir name origin
   folders=$({
     if command -v omarchy-theme-list >/dev/null 2>&1; then
-      omarchy-theme-list --folders 2>/dev/null
+      timeout -k 1 4 omarchy-theme-list --folders 2>/dev/null || true
     fi
-    find "${HOME}/.config/omarchy/themes" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -printf '%f\n' 2>/dev/null
+    timeout -k 1 3 find "${HOME}/.config/omarchy/themes" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -printf '%f\n' 2>/dev/null || true
     for base in "${OMARCHY_PATH:-/usr/share/omarchy}/themes" "/usr/share/omarchy/themes"; do
       [[ -d $base ]] || continue
-      find "$base" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null
+      timeout -k 1 3 find "$base" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null || true
     done
-  } | sort -u)
+  } | sort -u | head -n 300)
 
   while IFS= read -r folder; do
     [[ -n $folder ]] || continue
@@ -95,9 +95,9 @@ list_images() {
   while IFS= read -r path; do
     [[ -n $path ]] || continue
     printf '%s\t%s\n' "$path" "${path##*/}"
-  done < <(find "$bg_dir" -maxdepth 1 -type f \
+  done < <(timeout -k 1 3 find "$bg_dir" -maxdepth 1 -type f \
     \( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) \
-    -print 2>/dev/null | sort)
+    -print 2>/dev/null | sort | head -n 300)
 }
 
 list_videos() {
@@ -122,9 +122,9 @@ list_videos() {
     [[ -n $path ]] || continue
     printf '%s\t%s\t%s\n' "$idx" "${path##*/}" "$path"
     idx=$((idx + 1))
-  done < <(find "$sub_dir" -maxdepth 1 -type f \
+  done < <(timeout -k 1 3 find "$sub_dir" -maxdepth 1 -type f \
     \( -iname '*.mp4' -o -iname '*.m4v' -o -iname '*.mov' -o -iname '*.webm' -o -iname '*.mkv' -o -iname '*.avi' \) \
-    -print 2>/dev/null | sort)
+    -print 2>/dev/null | sort | head -n 300)
 }
 
 case $cmd in

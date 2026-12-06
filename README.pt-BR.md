@@ -14,7 +14,7 @@ Veil é uma tela de bloqueio personalizável e um painel de configurações na b
 
 - Omarchy com o shell Quattro baseado em Quickshell e Hyprland.
 - `bash`, `python3` e os helpers padrão do Omarchy no `PATH` (`omarchy`, `omarchy-shell`, `omarchy-weather-status`, `omarchy-system-stats`, `omarchy-system-wake`, `omarchy-theme-set`, `omarchy-theme-install`, `omarchy-theme-remove`).
-- Opcional: `curl` e acesso à rede para Clima (`wttr.in`), Câmbio (`api.frankfurter.dev`) e o catálogo de temas do Omarchy (`https://omarchy.org/themes/`); `git` para instalar temas da comunidade; `QtMultimedia` e `ffmpegthumbnailer` para vídeos de intro/loop dos temas.
+- Opcional: `curl` e acesso à rede para Clima (`wttr.in`), Câmbio / Cripto (`api.frankfurter.dev`, `api.coinbase.com`, `api.kraken.com`) e o catálogo de temas do Omarchy (`https://omarchy.org/themes/`); `git` para instalar temas da comunidade; `QtMultimedia` e `ffmpegthumbnailer` para vídeos de intro/loop dos temas.
 - Sem root, `sudo` ou `pkexec`.
 
 ## Instalação
@@ -47,20 +47,20 @@ Como `manifest.json` declara `omarchy.clonedFrom: "omarchy.lock"`, as chamadas d
 - `js/` — valores padrão de configuração, presets e modelos de estado
 - `scripts/python/` — `lockctl.py` (gravador validado da configuração), `vendors.py` (descoberta/resolvedor de vendors), `themes_catalog.py` (parser do catálogo `omarchy.org/themes/`)
 - `scripts/bash/` — scripts auxiliares para estatísticas do sistema, temas, caminhos de mídia, perfil do usuário, verificações de PAM/lock e ações de tela/despertar
-- `vendors/` — pacotes externos de personalização da tela de bloqueio (inclui [`vendors/dynamic-wallpaper/`](vendors/dynamic-wallpaper/README.md))
+- `vendors/` — pacotes externos de personalização da tela de bloqueio (inclui [`vendors/dynamic-wallpaper/`](vendors/dynamic-wallpaper/README.md) e [`vendors/operating-systems/`](vendors/operating-systems/README.md))
 - `i18n/` — catálogo de traduções (`en.json`, com fallback `pt-BR.json`)
 - [`CREDITS.md`](CREDITS.md) — licenças e atribuições dos assets incluídos e projetos em `vendors/`
 
 ## Widget na barra (`veil`)
 
 - **Clique esquerdo:** abre o painel de configurações (`640×720`); **clique direito:** abre a prévia da tela de bloqueio.
-- **Ações no cabeçalho:** Prévia do bloqueio, Recarregar JSON e Mover ícone entre barra e gaveta da bandeja (`omarchy bar move veil tray|right`).
+- **Ações no cabeçalho:** Prévia do bloqueio, Recarregar JSON, Mover ícone entre barra e gaveta da bandeja (`omarchy bar move veil tray|right`) e o **interruptor no canto direito** (`enabled`: ativa as personalizações do Veil ou volta para a tela de bloqueio padrão do Omarchy).
 
 O painel é organizado em **4 abas**:
 
-- **Fundo** (`backdrop`): escolha **Tema** (use o tema ativo do sistema ou qualquer tema instalado, troque/instale/remova temas do sistema via `https://omarchy.org/themes/` no **Gerenciador de Temas**, escolha **Imagem** ou **Vídeo** `intro`/`loop`, ou selecione arquivos personalizados com o **FileChooser** integrado) ou **Vendor** (projetos externos em `vendors/`), além de **Desfoque**, **Escurecimento** e **Véu**.
-- **Login** (`login`): prévia central compartilhada ao vivo (`UserBadge` + caixa de senha) com **Senha** (estilo, tamanho, raio, borda, espaçamento interno, escala da fonte e cores) e **Usuário** (ativar, mostrar foto/nome, layout `above`/`card`/`compact`, formato/tamanho do avatar, origem da identidade, FileChooser de foto e cores).
-- **Widgets** (`widgets`): prévia ao vivo do widget + minimapa clicável de 3×3 zonas, seletor de estilo visual compatível (`text`, `card`, `gauge`, `pie`, `bar`, `bars`, `sparkline`), posição, ordem, tamanho em px/hero, segundos no relógio, par de câmbio, cor predefinida ou hex personalizada e filtros por zona/status.
+- **Fundo** (`backdrop`): escolha **Tema** (use o tema ativo do sistema ou qualquer tema instalado, troque/instale/remova temas do sistema via `https://omarchy.org/themes/` no **Gerenciador de Temas**, escolha **Imagem** ou **Vídeo** `intro`/`loop`, ou selecione arquivos personalizados com o **FileChooser** integrado) ou **Vendor** (projetos externos em `vendors/`), além de **Desfoque**, **Escurecimento** e **Véu**. Alternar de **Vendor** para **Tema** redefine as personalizações de `password` e `user` para o padrão, permitindo personalizá-las novamente depois.
+- **Login** (`login`): prévia central compartilhada ao vivo (`UserBadge` + caixa de senha), **Senha** (estilo, tamanho, raio, borda, espaçamento interno, escala da fonte e cores) e **Usuário** (ativar, mostrar foto/nome, layout, formato/tamanho do avatar, origem da identidade, FileChooser de foto e cores). Para temas completos inspirados em sistemas operacionais, veja **Fundo → Vendors → Operating Systems**.
+- **Widgets** (`widgets`): prévia ao vivo do widget + minimapa clicável de 3×3 zonas, seletor de estilo visual compatível (`text`, `card`, `gauge`, `pie`, `bar`, `bars`, `sparkline`), seletor de formato de exibição por widget (ex.: `date` `short`/`medium`/`full`/`iso`/`numeric`, `clock` `24h`/`12h`, `network` `both`/`compact`/`down`/`up`/`total`), posição, ordem, tamanho em px/hero, par de câmbio, cor predefinida ou hex personalizada e filtros por zona/status.
 - **Comportamento** (`behavior`): **Movimento e Efeitos** (animações, glint do relógio, duração do fade) e **Desligamento da Tela** (`30 s`, `1 min`, `3 min`, `5 min` ou segundos personalizados).
 
 ### Comandos IPC
@@ -114,9 +114,18 @@ Inclui **25 pacotes por hora do dia**, cada um com 24 imagens horárias (`0`–`
 
 `aurora` · `beach` · `bitday` · `chihuahuan` · `cliffs` · `colony` · `desert` · `earth` · `exodus` · `factory` · `firewatch` · `forest` · `gradient` · `home` · `island` · `lake` · `lakeside` · `market` · `mojave` · `moon` · `mountains` · `room` · `sahara` · `street` · `tokyo`
 
+### Vendor incluído: `operating-systems`
+
+- **Documentação:** [`vendors/operating-systems/README.md`](vendors/operating-systems/README.md)
+- **Capturas de referência:** `vendors/operating-systems/references/`
+
+Inclui **12 réplicas completas de telas de login e bloqueio de SOs**, cada uma trazendo papel de parede autêntico em `1920×1080`, fonte e pesos coordenados, caixa de senha, crachá de usuário (preservando sua foto/nome personalizados) e posicionamento de widgets:
+
+`win11` · `win10` · `win7` · `win98` · `macos` · `gnome` · `kde` · `cinnamon` · `unity` · `xfce` · `deepin` · `omarchy`
+
 ### Adicionando vendors personalizados (`vendor.json`)
 
-Coloque uma pasta `vendors/<vendor-id>/` contendo um `vendor.json` (`schemaVersion: 1`) e clique em **Atualizar** em **Fundo → Vendor**. Cada estilo pode fornecer um `background` (`static` ou diretório `hourly`) além de presets opcionais de `widgets`, `password` e `appearance`, aplicados atomicamente via `scripts/python/lockctl.py apply-vendor <vendor-id> <style-id>`.
+Coloque uma pasta `vendors/<vendor-id>/` contendo um `vendor.json` (`schemaVersion: 1`) e clique em **Atualizar** em **Fundo → Vendor**. Cada estilo pode fornecer um `background` (`static` ou diretório `hourly`) além de presets opcionais de `widgets`, `password`, `user` e `appearance` (incluindo `fontFamily`), aplicados atomicamente via `scripts/python/lockctl.py apply-vendor <vendor-id> <style-id>`.
 
 ## Configuração do usuário (`~/.config/omarchy/lock.json`)
 
@@ -124,6 +133,7 @@ Alterações em `lock.json` são recarregadas na hora sem reiniciar o shell. Tod
 
 ```json
 {
+  "enabled": true,
   "background": {
     "source": "theme",
     "theme": "",
@@ -194,7 +204,7 @@ Alterações em `lock.json` são recarregadas na hora sem reiniciar o shell. Tod
 | `memory` | `omarchy-system-stats --bar-widget` | desligado | 2 s |
 | `disk` | `df -P /` | desligado | 2 s |
 | `battery` | UPower | desligado | Oculto quando não há bateria |
-| `currency` | API Frankfurter | desligado | `currency.from` / `currency.to` |
+| `currency` | Frankfurter / Coinbase / Kraken | desligado | Fiat e cripto via `currency.from` / `currency.to` (ex.: `USD`/`BRL`, `BTC`/`USD`) |
 | `notifications` | `omarchy-shell -q notifications count` | desligado | Apenas a contagem; nunca lê o conteúdo |
 | `uptime` | `/proc/uptime` | desligado | — |
 | `ip` | `ip route get 1.1.1.1` | desligado | IP local de origem |
@@ -215,7 +225,7 @@ Quando `widgets` é omitido de `lock.json`, o conjunto padrão (`clock`, `date`,
 
 ### Caixa de senha (`password`)
 
-- `style`: `outline` (padrão), `filled`, `underline`, `minimal`, `pill`, `glass`.
+- `style`: `outline` (padrão), `filled`, `underline`, `minimal`, `pill`, `glass` em **Login → Senha** (estilos de SO aplicados pelo vendor `operating-systems` continuam suportados em `lock.json`).
 - `width` `200`–`1200`, `height` `32`–`200`, `radius` `-1` (tema) ou `0`–`200` (`pill` usa `height / 2`), `borderWidth` `-1` (padrão do estilo) ou `0`–`12`, `padding` `0`–`60`, `fontScale` `0.5`–`2.0`.
 - Cores (`background`, `borderColor`, `textColor`, `placeholderColor`): `""` segue o tema; aceita `#RGB`, `#RRGGBB` ou `#AARRGGBB`.
 
@@ -223,9 +233,9 @@ Quando `widgets` é omitido de `lock.json`, o conjunto padrão (`clock`, `date`,
 
 - `nameMode`: `"auto"` (nome completo GECOS do sistema, com fallback para `$USER`), `"username"` ou `"custom"` (`customName`).
 - `avatarPath`: `""` procura `~/.face`, `~/.face.icon` e `/var/lib/AccountsService/icons/$USER`, usando um crachá com monograma como fallback; ou escolha qualquer imagem pelo FileChooser.
-- `layout`: `"above"` (empilhado), `"card"` ou `"compact"` (pílula horizontal).
+- `layout`: `"above"` (empilhado), `"card"` ou `"compact"` (pílula horizontal) em **Login → Usuário** (layouts de SO aplicados pelo vendor `operating-systems` continuam suportados em `lock.json`).
 - `avatarShape`: `"circle"`, `"rounded"` ou `"square"`.
-- `avatarSize` `40`–`180`, `borderWidth` `0`–`8`, `fontScale` `0.6`–`2.0`, `spacing` `4`–`64`.
+- `avatarSize` `24`–`180`, `borderWidth` `0`–`8`, `fontScale` `0.6`–`2.0`, `spacing` `4`–`64`.
 
 ### Tempo para desligar a tela (`display`)
 

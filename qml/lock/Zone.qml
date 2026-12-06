@@ -11,8 +11,8 @@ Item {
   property var stats: null
   property var lockConfig: null
   property bool active: true
-  property real margin: Style.space(4)
-  property real zoneWidth: 360
+  property real margin: Style.space(18)
+  property real zoneWidth: 460
 
   // qy-* models can supply the upstream anchor point (in 768p units). When
   // present it overrides the generic zone geometry; all other models keep the
@@ -24,6 +24,7 @@ Item {
   readonly property bool onRight: root.name === "right" || root.name.indexOf("-right") >= 0
   readonly property bool onTop: root.name === "top" || root.name.indexOf("top-") === 0
   readonly property bool onBottom: root.name === "bottom" || root.name.indexOf("bottom-") === 0
+  readonly property string align: root.onLeft ? "left" : (root.onRight ? "right" : "center")
 
   width: {
     if (root.geometry && root.geometry.w)
@@ -93,7 +94,11 @@ Item {
       model: root.config ? root.config.widgetsFor(root.name) : []
 
       delegate: WidgetHost {
-        width: column.width
+        anchors.left: root.align === "left" ? parent.left : undefined
+        anchors.right: root.align === "right" ? parent.right : undefined
+        anchors.horizontalCenter: root.align === "center" ? parent.horizontalCenter : undefined
+        width: Math.min(implicitWidth, column.width)
+        align: root.align
         config: modelData
         stats: root.stats
         lockConfig: root.lockConfig

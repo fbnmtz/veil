@@ -5,6 +5,7 @@ import qs.Commons as Commons
 import qs.Ui
 import "../lock" as Lock
 import "../../js/Presets.js" as Presets
+import "../../js/StatsModel.js" as Model
 import "../../js/Widgets.js" as Widgets
 
 Column {
@@ -23,17 +24,20 @@ Column {
   readonly property bool selectedEnabled: Widgets.isEnabled(root.selectedEntry)
   readonly property string selectedZone: root.selectedEntry ? String(root.selectedEntry.zone || "bottom-center") : Widgets.defaultZone(root.selectedType)
   readonly property string selectedStyle: Widgets.effectiveStyle(root.selectedType, root.selectedEntry && root.selectedEntry.style ? String(root.selectedEntry.style) : "text")
+  readonly property string selectedFormat: Widgets.effectiveFormat(root.selectedType, root.selectedEntry && root.selectedEntry.format ? String(root.selectedEntry.format) : "")
   readonly property int selectedFontPx: root.selectedEntry && root.selectedEntry.fontPx ? Number(root.selectedEntry.fontPx) : 0
   readonly property int selectedOrder: root.selectedEntry && root.selectedEntry.order !== undefined ? Number(root.selectedEntry.order) : 0
   readonly property bool selectedHero: !!(root.selectedEntry && String(root.selectedEntry.size || "") === "hero")
   readonly property string selectedColor: root.selectedEntry && root.selectedEntry.color ? String(root.selectedEntry.color) : ""
   readonly property var availableStyles: Widgets.supportedStyles(root.selectedType)
+  readonly property var availableFormats: Widgets.supportedFormats(root.selectedType)
 
   readonly property var previewWidgetConfig: ({
     id: root.selectedType,
     type: root.selectedType,
     zone: root.selectedZone,
     style: root.selectedStyle,
+    format: root.selectedFormat,
     order: root.selectedOrder,
     enabled: true,
     size: root.selectedHero ? "hero" : "",
@@ -41,28 +45,60 @@ Column {
     color: root.selectedColor
   })
 
-  // Realistic sample telemetry so every style (Gauge, Pie, Bar, Bars, Sparkline, Card, Text)
-  // previews immediately inside the panel without spawning background processes.
+  readonly property string currencyPreviewFrom: root.panelRoot ? String(root.panelRoot.setting("currency", "from", "USD")).toUpperCase() : "USD"
+  readonly property string currencyPreviewTo: root.panelRoot ? String(root.panelRoot.setting("currency", "to", "BRL")).toUpperCase() : "BRL"
+  readonly property real currencyPreviewRate: {
+    var pair = root.currencyPreviewFrom + "-" + root.currencyPreviewTo;
+    var samples = {
+      "USD-BRL": 5.70,
+      "EUR-BRL": 6.18,
+      "BTC-USD": 44176.55,
+      "BTC-BRL": 251976.22,
+      "BTC-EUR": 40820.10,
+      "ETH-USD": 2350.40,
+      "ETH-BRL": 13405.00,
+      "SOL-USD": 58.84,
+      "SOL-BRL": 335.60,
+      "DOGE-USD": 0.1642,
+      "XMR-USD": 258.13,
+      "USD-BTC": 0.00002266
+    };
+    return samples[pair] !== undefined ? samples[pair] : (root.currencyPreviewFrom === root.currencyPreviewTo ? 1 : 5.18);
+  }
+
+  // Realistic sample telemetry so every style and format previews live inside the panel.
   readonly property var previewStats: ({
     now: root.liveNow,
-    weatherText: "22°C ☀",
-    cpu: 42,
+    weatherText: "São Paulo: 22°C, 14 km/h",
+    cpu: 42.3,
     memory: 58,
     disk: 64,
     batteryPercent: 84,
     batteryDischarging: true,
     load1: 0.68,
+    load5: 0.54,
+    load15: 0.49,
     loadPercent: 24,
     cpuCores: 8,
-    currencyText: (root.panelRoot ? String(root.panelRoot.setting("currency", "from", "USD")) : "USD")
-      + "→" + (root.panelRoot ? String(root.panelRoot.setting("currency", "to", "BRL")) : "BRL")
-      + "  5,18",
+    currencyFrom: root.currencyPreviewFrom,
+    currencyTo: root.currencyPreviewTo,
+    currencyRate: root.currencyPreviewRate,
+    currencyDate: "2026-12-06",
+    currencyText: root.currencyPreviewFrom + "→" + root.currencyPreviewTo
+      + "  " + Model.currencySymbol(root.currencyPreviewTo) + Model.formatRate(root.currencyPreviewRate)
+      + "  (2026-12-06)",
     notificationCount: 2,
+    uptimeSeconds: 13338,
     uptimeText: "3h 42m",
     ipAddress: "192.168.1.42",
     hostname: "omarchy",
+    username: root.panelRoot && root.panelRoot.detectedUsername ? root.panelRoot.detectedUsername : "user",
     diskFreeText: "142 GiB",
+    memTotalKb: 16777216,
+    memAvailKb: 7025459,
     memoryUsedText: "9,3/16 GiB",
+    netDown: 1468006,
+    netUp: 245760,
     netDownText: "1,4 MiB/s",
     netUpText: "240 KiB/s",
     cpuHistory: [24, 31, 28, 36, 48, 40, 35, 52, 46, 38, 44, 42],
@@ -102,6 +138,10 @@ Column {
 
   function styleLabel(styleId) {
     return root.strings ? root.strings.t("widget.style." + styleId) : styleId;
+  }
+
+  function formatLabel(widgetType, formatId) {
+    return root.strings ? root.strings.t("widget.fmt." + widgetType + "." + formatId) : formatId;
   }
 
   function zoneShortLabel(zoneId) {
@@ -177,6 +217,7 @@ Column {
           color: Qt.rgba(1, 1, 1, 0.70)
           text: (root.strings ? root.strings.t("widget." + root.selectedType) : root.selectedType).toUpperCase()
             + " · " + root.styleLabel(root.selectedStyle).toUpperCase()
+            + " · " + root.formatLabel(root.selectedType, root.selectedFormat).toUpperCase()
             + (!root.selectedEnabled && root.strings ? " (" + root.strings.t("widgets.disabledTag") + ")" : "")
         }
 
@@ -406,6 +447,60 @@ Column {
       }
     }
 
+    // Display Format Selector (per-widget value/layout format)
+    Column {
+      width: parent.width
+      visible: root.availableFormats.length > 1
+      spacing: Style.space(4)
+
+      PlainText {
+        font.pixelSize: Style.font.bodySmall
+        font.bold: true
+        text: root.strings ? root.strings.t("widgets.formatLabel") : ""
+      }
+
+      Flow {
+        width: parent.width
+        spacing: Style.space(6)
+
+        Repeater {
+          model: root.availableFormats
+          delegate: Rectangle {
+            required property string modelData
+            readonly property bool active: root.selectedFormat === modelData
+            height: Style.space(26)
+            width: formatChipText.implicitWidth + Style.space(16)
+            radius: Style.cornerRadius
+            color: active
+              ? Style.selectedFillFor(Commons.Color.accent, Commons.Color.accent)
+              : Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.06)
+            border.width: active ? 2 : 1
+            border.color: active
+              ? Commons.Color.accent
+              : Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.16)
+
+            PlainText {
+              id: formatChipText
+              anchors.centerIn: parent
+              font.pixelSize: Style.font.bodySmall
+              font.bold: active
+              color: active ? Commons.Color.accent : Commons.Color.popups.text
+              text: root.formatLabel(root.selectedType, modelData)
+            }
+
+            MouseArea {
+              anchors.fill: parent
+              cursorShape: Qt.PointingHandCursor
+              onClicked: {
+                if (root.panelRoot)
+                  root.panelRoot.saveWidgets(Widgets.setFormat(root.currentWidgets, root.selectedType, modelData, Presets.defaultWidgets));
+              }
+            }
+          }
+        }
+      }
+    }
+
     // Zone, Font Size (Px), and Order
     Row {
       width: parent.width
@@ -493,7 +588,7 @@ Column {
     // Contextual widget-specific options
     Toggle {
       width: parent.width
-      visible: root.selectedType === "clock"
+      visible: root.selectedType === "clock" && (root.selectedFormat === "24h" || root.selectedFormat === "12h")
       label: root.strings ? root.strings.t("clock.seconds") : ""
       checked: root.panelRoot ? root.panelRoot.secondsEnabled : false
       foreground: Commons.Color.popups.text
@@ -514,53 +609,116 @@ Column {
       }
     }
 
-    Row {
+    Column {
       width: parent.width
       visible: root.selectedType === "currency"
-      spacing: Style.space(8)
+      spacing: Style.space(6)
 
-      Column {
-        width: (parent.width - Style.space(8)) / 2
-        spacing: Style.space(3)
+      Row {
+        width: parent.width
+        spacing: Style.space(8)
 
-        PlainText {
-          font.pixelSize: Style.font.bodySmall
-          text: root.strings ? root.strings.t("widgets.currencyFrom") : ""
+        Column {
+          width: (parent.width - Style.space(8)) / 2
+          spacing: Style.space(3)
+
+          PlainText {
+            font.pixelSize: Style.font.bodySmall
+            text: root.strings ? root.strings.t("widgets.currencyFrom") : ""
+          }
+
+          TextField {
+            id: currencyFromField
+            width: parent.width
+            text: root.currencyPreviewFrom
+            placeholderText: "USD / BTC"
+            maximumLength: 8
+            onEditingFinished: {
+              var code = String(text || "").trim().toUpperCase();
+              if (root.panelRoot && /^[A-Z0-9]{2,8}$/.test(code))
+                root.panelRoot.setValue("currency.from", code);
+            }
+          }
         }
 
-        TextField {
-          id: currencyFromField
-          width: parent.width
-          text: root.panelRoot ? String(root.panelRoot.setting("currency", "from", "USD")) : "USD"
-          placeholderText: "USD"
-          maximumLength: 3
-          onEditingFinished: {
-            var code = String(text || "").trim().toUpperCase();
-            if (root.panelRoot && /^[A-Z]{3}$/.test(code))
-              root.panelRoot.setValue("currency.from", code);
+        Column {
+          width: (parent.width - Style.space(8)) / 2
+          spacing: Style.space(3)
+
+          PlainText {
+            font.pixelSize: Style.font.bodySmall
+            text: root.strings ? root.strings.t("widgets.currencyTo") : ""
+          }
+
+          TextField {
+            id: currencyToField
+            width: parent.width
+            text: root.currencyPreviewTo
+            placeholderText: "BRL / USD"
+            maximumLength: 8
+            onEditingFinished: {
+              var code = String(text || "").trim().toUpperCase();
+              if (root.panelRoot && /^[A-Z0-9]{2,8}$/.test(code))
+                root.panelRoot.setValue("currency.to", code);
+            }
           }
         }
       }
 
-      Column {
-        width: (parent.width - Style.space(8)) / 2
-        spacing: Style.space(3)
+      PlainText {
+        font.pixelSize: Style.font.caption
+        color: Qt.darker(Commons.Color.popups.text, 1.35)
+        text: root.strings ? root.strings.t("widgets.currencyPresetsHint") : ""
+      }
 
-        PlainText {
-          font.pixelSize: Style.font.bodySmall
-          text: root.strings ? root.strings.t("widgets.currencyTo") : ""
-        }
+      Flow {
+        width: parent.width
+        spacing: Style.space(5)
 
-        TextField {
-          id: currencyToField
-          width: parent.width
-          text: root.panelRoot ? String(root.panelRoot.setting("currency", "to", "BRL")) : "BRL"
-          placeholderText: "BRL"
-          maximumLength: 3
-          onEditingFinished: {
-            var code = String(text || "").trim().toUpperCase();
-            if (root.panelRoot && /^[A-Z]{3}$/.test(code))
-              root.panelRoot.setValue("currency.to", code);
+        Repeater {
+          model: [
+            { from: "USD", to: "BRL" },
+            { from: "EUR", to: "BRL" },
+            { from: "BTC", to: "USD" },
+            { from: "BTC", to: "BRL" },
+            { from: "ETH", to: "USD" },
+            { from: "SOL", to: "USD" },
+            { from: "DOGE", to: "USD" },
+            { from: "XMR", to: "USD" }
+          ]
+          delegate: Rectangle {
+            required property var modelData
+            readonly property bool activePair: root.currencyPreviewFrom === modelData.from && root.currencyPreviewTo === modelData.to
+            height: Style.space(24)
+            width: pairChipText.implicitWidth + Style.space(12)
+            radius: Style.cornerRadius
+            color: activePair
+              ? Style.selectedFillFor(Commons.Color.accent, Commons.Color.accent)
+              : Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.06)
+            border.width: activePair ? 2 : 1
+            border.color: activePair
+              ? Commons.Color.accent
+              : Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.16)
+
+            PlainText {
+              id: pairChipText
+              anchors.centerIn: parent
+              font.pixelSize: Style.font.caption
+              font.bold: activePair
+              color: activePair ? Commons.Color.accent : Commons.Color.popups.text
+              text: modelData.from + "→" + modelData.to
+            }
+
+            MouseArea {
+              anchors.fill: parent
+              cursorShape: Qt.PointingHandCursor
+              onClicked: {
+                if (root.panelRoot) {
+                  root.panelRoot.setValue("currency.from", modelData.from);
+                  root.panelRoot.setValue("currency.to", modelData.to);
+                }
+              }
+            }
           }
         }
       }
@@ -689,6 +847,8 @@ Column {
         readonly property bool enabled: Widgets.isEnabled(entry)
         readonly property string zone: entry ? String(entry.zone || "bottom-center") : Widgets.defaultZone(widgetType)
         readonly property string style: Widgets.effectiveStyle(widgetType, entry && entry.style ? String(entry.style) : "text")
+        readonly property string format: Widgets.effectiveFormat(widgetType, entry && entry.format ? String(entry.format) : "")
+        readonly property bool hasCustomFormat: format !== Widgets.defaultFormat(widgetType)
         readonly property string colorValue: entry && entry.color ? String(entry.color) : ""
         readonly property bool selected: root.selectedType === widgetType
 
@@ -770,6 +930,23 @@ Column {
             id: badgesRow
             anchors.verticalCenter: parent.verticalCenter
             spacing: Style.space(6)
+
+            Rectangle {
+              anchors.verticalCenter: parent.verticalCenter
+              visible: widgetCard.hasCustomFormat
+              height: Style.space(20)
+              width: formatBadgeText.implicitWidth + Style.space(10)
+              radius: Style.cornerRadius
+              color: Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.06)
+
+              PlainText {
+                id: formatBadgeText
+                anchors.centerIn: parent
+                font.pixelSize: Style.font.caption
+                color: widgetCard.enabled ? Commons.Color.popups.text : Qt.darker(Commons.Color.popups.text, 1.6)
+                text: root.formatLabel(widgetCard.widgetType, widgetCard.format)
+              }
+            }
 
             Rectangle {
               anchors.verticalCenter: parent.verticalCenter

@@ -4,4 +4,4 @@
 
 set -uo pipefail
 
-exec omarchy-system-wake
+exec timeout -k 1 4 omarchy-system-wake

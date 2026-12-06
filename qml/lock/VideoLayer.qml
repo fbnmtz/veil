@@ -21,8 +21,9 @@ Item {
 
   property string videoPath: ""
   readonly property string videoScript: Qt.resolvedUrl("../../scripts/bash/video-path.sh").toString().replace(/^file:\/\//, "")
-  readonly property bool vendorActive: !!(root.config && root.config.vendor && root.config.vendor.enabled === true)
-  readonly property bool wantsVideo: !root.vendorActive && root.config && root.config.background.source === "video" && !Style.reduceMotion
+  readonly property bool veilEnabled: !root.config || root.config.enabled !== false
+  readonly property bool vendorActive: root.veilEnabled && !!(root.config && root.config.vendor && root.config.vendor.enabled === true)
+  readonly property bool wantsVideo: root.veilEnabled && !root.vendorActive && root.config && root.config.background.source === "video" && !Style.reduceMotion
 
   readonly property real blurAmount: {
     var value = root.config ? Number(root.config.background.blur || 0) : 0;
@@ -73,12 +74,13 @@ Item {
   MultiEffect {
     anchors.fill: poster
     source: poster
-    visible: poster.visible && root.blurAmount > 0
+    visible: poster.visible && (!root.veilEnabled || root.blurAmount > 0)
     autoPaddingEnabled: false
     blurEnabled: true
-    blur: root.blurAmount
-    blurMax: 64
-    blurMultiplier: 1.2
+    blur: root.veilEnabled ? root.blurAmount : 1.0
+    blurMax: root.veilEnabled ? 64 : 128
+    blurMultiplier: root.veilEnabled ? 1.2 : 1.25
+    contrast: root.veilEnabled ? 0.0 : -0.08
   }
 
   Video {
