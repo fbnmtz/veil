@@ -17,6 +17,7 @@ import vendors as vendor_registry
 DEFAULTS = {
     "background": {
         "source": "theme",
+        "theme": "",
         "videoKind": "intro",
         "videoIndex": 0,
         "videoPath": "",
@@ -222,6 +223,7 @@ def as_widgets(value):
 
 VALIDATORS = {
     "background.source": lambda v: as_enum(v, SOURCES),
+    "background.theme": lambda v: as_slug_or_empty(v),
     "background.videoKind": lambda v: as_enum(v, VIDEO_KINDS),
     "background.videoIndex": lambda v: as_int(v, 0, 99),
     "background.videoPath": as_path,

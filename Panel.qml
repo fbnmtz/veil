@@ -60,21 +60,29 @@ Panel {
   }
 
   readonly property string backgroundSource: String(root.setting("background", "source", "theme"))
+  readonly property string backgroundTheme: String(root.setting("background", "theme", ""))
   readonly property string videoKind: String(root.setting("background", "videoKind", "intro"))
   readonly property int videoIndex: Number(root.setting("background", "videoIndex", 0))
   readonly property string videoPath: String(root.setting("background", "videoPath", ""))
   readonly property string videoScript: Qt.resolvedUrl("scripts/bash/video-path.sh").toString().replace(/^file:\/\//, "")
   property string selectedVideoName: ""
+  property bool selectedVideoQueued: false
 
   Process {
     id: selectedVideoProc
-    command: [root.videoScript, root.videoKind, String(root.videoIndex), root.videoPath]
     stdout: StdioCollector {
+      id: selectedVideoStdout
       waitForEnd: true
-      onStreamFinished: {
-        var path = String(text || "").trim();
+    }
+    onExited: function (exitCode) {
+      if (exitCode === 0) {
+        var path = String(selectedVideoStdout.text || "").trim();
         var parts = path.split("/");
         root.selectedVideoName = parts.length > 0 ? parts[parts.length - 1] : "";
+      }
+      if (root.selectedVideoQueued) {
+        root.selectedVideoQueued = false;
+        root.refreshSelectedVideo();
       }
     }
   }
@@ -88,47 +96,101 @@ Panel {
   readonly property real blur: Number(root.setting("background", "blur", 0))
 
   readonly property string themeBackgroundsDir: root.stateHome + "/omarchy/current/theme/backgrounds"
-  readonly property string themeImagesScript: Qt.resolvedUrl("scripts/bash/theme-images.sh").toString().replace(/^file:\/\//, "")
-  readonly property string introVideosScript: Qt.resolvedUrl("scripts/bash/intro-videos.sh").toString().replace(/^file:\/\//, "")
+  readonly property string themesScript: Qt.resolvedUrl("scripts/bash/themes.sh").toString().replace(/^file:\/\//, "")
+  property var installedThemes: []
+  readonly property var installedThemeOptions: {
+    var opts = [{ value: "", label: strings.t("backdrop.activeTheme"), description: root.themeName.length > 0 ? root.themeName : "" }];
+    for (var i = 0; i < root.installedThemes.length; i++)
+      opts.push(root.installedThemes[i]);
+    return opts;
+  }
+  readonly property string effectiveThemeFolder: root.backgroundTheme.length > 0 ? root.backgroundTheme : root.inferThemeFolderFromPath(root.backgroundImagePath)
+  property bool themeImagesQueued: false
+  property bool themeVideosQueued: false
+  property bool autoPickFirstThemeImage: false
   property var themeImageOptions: []
-  property var introVideoOptions: []
+  property var themeVideoOptions: []
 
   Process {
-    id: themeImagesProc
-    command: [root.themeImagesScript, root.themeBackgroundsDir]
+    id: themesListProc
+    command: [root.themesScript, "list"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
         var lines = String(text || "").split("\n");
-        var opts = [{ value: "", label: strings.t("background.currentImage") }];
+        var list = [];
         for (var i = 0; i < lines.length; i++) {
-          var name = lines[i].trim();
-          if (name.length === 0)
+          var line = lines[i].trim();
+          if (line.length === 0)
             continue;
-          opts.push({ value: root.themeBackgroundsDir + "/" + name, label: name });
+          var parts = line.split("\t");
+          if (parts.length >= 2)
+            list.push({ value: parts[0], label: parts[1], description: parts.length >= 3 ? parts[2] : "" });
         }
-        root.themeImageOptions = opts;
+        root.installedThemes = list;
       }
     }
   }
 
   Process {
-    id: introVideosProc
-    // Keep this file set in sync with video-path.sh so `value` (index) matches
-    // the Nth file `video-path.sh` would pick.
-    command: [root.introVideosScript, root.themeBackgroundsDir]
+    id: themeImagesProc
     stdout: StdioCollector {
+      id: themeImagesStdout
       waitForEnd: true
-      onStreamFinished: {
-        var lines = String(text || "").split("\n");
+    }
+    onExited: function (exitCode) {
+      if (exitCode === 0) {
+        var lines = String(themeImagesStdout.text || "").split("\n");
+        var opts = [];
+        if (root.effectiveThemeFolder === "" || themeImagesProc.command[2] === "")
+          opts.push({ value: "", label: strings.t("background.currentImage") });
+        for (var i = 0; i < lines.length; i++) {
+          var line = lines[i].trim();
+          if (line.length === 0)
+            continue;
+          var parts = line.split("\t");
+          if (parts.length >= 2)
+            opts.push({ value: parts[0], label: parts[1] });
+        }
+        root.themeImageOptions = opts;
+        if (root.autoPickFirstThemeImage) {
+          root.autoPickFirstThemeImage = false;
+          if (opts.length > 0 && opts[0].value !== root.backgroundImagePath)
+            root.setValue("background.imagePath", opts[0].value);
+        }
+      }
+      if (root.themeImagesQueued) {
+        root.themeImagesQueued = false;
+        root.refreshThemeImages();
+      }
+    }
+  }
+
+  Process {
+    id: themeVideosProc
+    stdout: StdioCollector {
+      id: themeVideosStdout
+      waitForEnd: true
+    }
+    onExited: function (exitCode) {
+      if (exitCode === 0) {
+        var lines = String(themeVideosStdout.text || "").split("\n");
         var opts = [];
         for (var i = 0; i < lines.length; i++) {
-          var name = lines[i].trim();
-          if (name.length === 0)
+          var line = lines[i].trim();
+          if (line.length === 0)
             continue;
-          opts.push({ value: String(opts.length), label: name });
+          var parts = line.split("\t");
+          if (parts.length >= 2)
+            opts.push({ value: parts[0], label: parts[1] });
         }
-        root.introVideoOptions = opts;
+        root.themeVideoOptions = opts;
+        if (root.videoKind !== "file" && opts.length > 0 && root.videoIndex >= opts.length)
+          root.setValue("background.videoIndex", 0);
+      }
+      if (root.themeVideosQueued) {
+        root.themeVideosQueued = false;
+        root.refreshThemeVideos();
       }
     }
   }
@@ -366,9 +428,65 @@ Panel {
     var opts = [];
     for (var i = 0; i < vendor.styles.length; i++) {
       var s = vendor.styles[i];
-      opts.push({ value: String(s.id), label: String(s.label || s.id) });
+      opts.push({ value: String(s.id), label: String(s.label || s.id), description: String(s.description || "") });
     }
     return opts;
+  }
+
+  function inferThemeFolderFromPath(path) {
+    var m = String(path || "").match(/\/themes\/([^\/]+)\/backgrounds\//);
+    return m ? m[1] : "";
+  }
+
+  function refreshThemeImages(folder) {
+    if (themeImagesProc.running) {
+      root.themeImagesQueued = true;
+      return;
+    }
+    root.themeImagesQueued = false;
+    var target = folder !== undefined ? String(folder) : root.effectiveThemeFolder;
+    themeImagesProc.command = [root.themesScript, "images", target];
+    themeImagesProc.running = true;
+  }
+
+  function refreshThemeVideos(folder) {
+    if (themeVideosProc.running) {
+      root.themeVideosQueued = true;
+      return;
+    }
+    root.themeVideosQueued = false;
+    var target = folder !== undefined ? String(folder) : root.effectiveThemeFolder;
+    var kind = root.videoKind === "loop" ? "loop" : "intro";
+    themeVideosProc.command = [root.themesScript, "videos", kind, target];
+    themeVideosProc.running = true;
+  }
+
+  function refreshSelectedVideo(folder) {
+    if (selectedVideoProc.running) {
+      root.selectedVideoQueued = true;
+      return;
+    }
+    root.selectedVideoQueued = false;
+    var target = folder !== undefined ? String(folder) : root.effectiveThemeFolder;
+    selectedVideoProc.command = [root.videoScript, root.videoKind, String(root.videoIndex), root.videoPath, target];
+    selectedVideoProc.running = true;
+  }
+
+  function selectThemeFolder(folder) {
+    var next = String(folder || "");
+    if (next === root.backgroundTheme && next === root.effectiveThemeFolder)
+      return;
+    root.setValue("background.theme", next);
+    root.autoPickFirstThemeImage = true;
+    root.refreshThemeImages(next);
+    root.refreshThemeVideos(next);
+    root.refreshSelectedVideo(next);
+  }
+
+  function openFileChooser(mode, title, currentPath, onPicked) {
+    var content = panel.loadedContent;
+    if (content && content.fileChooser)
+      content.fileChooser.openFor(mode, title, currentPath, onPicked);
   }
 
   function refreshVendors() {
@@ -487,24 +605,24 @@ Panel {
   onThemeNameChanged: {
     if (!backgroundLinkProc.running)
       backgroundLinkProc.running = true;
-    if (!themeImagesProc.running)
-      themeImagesProc.running = true;
-    if (!introVideosProc.running)
-      introVideosProc.running = true;
+    root.refreshThemeImages();
+    root.refreshThemeVideos();
+    root.refreshSelectedVideo();
+    if (!themesListProc.running)
+      themesListProc.running = true;
   }
 
+  onBackgroundThemeChanged: {
+    root.refreshThemeImages();
+    root.refreshThemeVideos();
+    root.refreshSelectedVideo();
+  }
   onVideoKindChanged: {
-    if (!selectedVideoProc.running)
-      selectedVideoProc.running = true;
+    root.refreshThemeVideos();
+    root.refreshSelectedVideo();
   }
-  onVideoIndexChanged: {
-    if (!selectedVideoProc.running)
-      selectedVideoProc.running = true;
-  }
-  onVideoPathChanged: {
-    if (!selectedVideoProc.running)
-      selectedVideoProc.running = true;
-  }
+  onVideoIndexChanged: root.refreshSelectedVideo()
+  onVideoPathChanged: root.refreshSelectedVideo()
 
   Process {
     id: vendorListProc
@@ -599,12 +717,11 @@ Panel {
     root.reload();
     if (!backgroundLinkProc.running)
       backgroundLinkProc.running = true;
-    if (!themeImagesProc.running)
-      themeImagesProc.running = true;
-    if (!introVideosProc.running)
-      introVideosProc.running = true;
-    if (!selectedVideoProc.running)
-      selectedVideoProc.running = true;
+    if (!themesListProc.running)
+      themesListProc.running = true;
+    root.refreshThemeImages();
+    root.refreshThemeVideos();
+    root.refreshSelectedVideo();
     if (!userInfoProc.running)
       userInfoProc.running = true;
     root.refreshVendors();
@@ -674,9 +791,18 @@ Panel {
       var content = panel.loadedContent;
       if (!content)
         return "closed";
-      if (["type", "widgets", "appearance", "display", "password", "user", "vendors"].indexOf(name) < 0)
+      var mapped = name;
+      if (name === "type" || name === "vendors")
+        mapped = "backdrop";
+      else if (name === "password" || name === "user") {
+        mapped = "login";
+        if (content.loginTabRef)
+          content.loginTabRef.subTab = name;
+      } else if (name === "appearance" || name === "display")
+        mapped = "behavior";
+      if (["backdrop", "login", "widgets", "behavior"].indexOf(mapped) < 0)
         return "unknown";
-      content.activeTab = name;
+      content.activeTab = mapped;
       if (content.panelFlick)
         content.panelFlick.contentY = 0;
       return "ok";
@@ -705,17 +831,18 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: panel.loadedContent
-    contentWidth: panel.fittedContentWidth(Style.space(610))
-    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(700))
+    contentWidth: panel.fittedContentWidth(Style.space(640))
+    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(720))
 
     content: PanelKeyCatcher {
       id: keyCatcher
       property alias panelFlick: flick
-      // Every settings group is a tab now, including background.
-      property string activeTab: "type"
+      property alias loginTabRef: loginTab
+      property alias fileChooser: fileChooserDialog
+      property string activeTab: "backdrop"
       implicitHeight: column.implicitHeight
       anchors.fill: parent
-      blocked: typeTab.inputFocused || displayTab.inputFocused || passwordTab.inputFocused || userTab.inputFocused
+      blocked: fileChooserDialog.opened || backdropTab.inputFocused || loginTab.inputFocused || behaviorTab.inputFocused
       onCloseRequested: root.close()
       onTabRequested: function (direction) {
         root.switchPanel(direction);
@@ -743,8 +870,16 @@ Panel {
             id: hero
             width: parent.width
             title: strings.t("hero.title")
-            meta: strings.t("hero.meta")
-            detail: ""
+            detail: root.themeName.length > 0 ? root.themeName : ""
+            meta: {
+              if (root.vendorEnabled) {
+                var styleObj = root.activeVendorStyleObj();
+                return strings.t("tab.vendors") + " · " + (styleObj ? styleObj.label : root.vendorStyle);
+              }
+              if (root.backgroundSource === "video")
+                return strings.t("background.video") + (root.selectedVideoName.length > 0 ? " · " + root.selectedVideoName : "");
+              return strings.t("background.theme") + (root.selectedImageName.length > 0 ? " · " + root.selectedImageName : "");
+            }
             iconComponent: Component {
               Item {
                 width: Style.space(44)
@@ -799,52 +934,25 @@ Panel {
             }
           }
 
-          Text {
-            width: parent.width
-            wrapMode: Text.WordWrap
-            textFormat: Text.PlainText
-            text: strings.t("hero.currentTheme") + ": " + (root.themeName.length > 0 ? root.themeName : "?") + "  ·  " + (root.selectedImageName.length > 0 ? root.selectedImageName : "?")
-            color: Qt.darker(Commons.Color.popups.text, 1.35)
-            font.family: Style.font.family
-            font.pixelSize: Style.font.bodySmall
-          }
-
           PanelSeparator {
             width: column.width
           }
 
-          Flow {
+          ButtonGroup {
             id: tabButtons
             width: column.width
             spacing: Style.spacing.sm
-
-            Repeater {
-              model: [
-                { value: "type", label: strings.t("tab.type"), icon: "󰨇" },
-                { value: "widgets", label: strings.t("tab.widgets"), icon: "󰓚" },
-                { value: "appearance", label: strings.t("tab.appearance"), icon: "󰏘" },
-                { value: "display", label: strings.t("tab.display"), icon: "󰍹" },
-                { value: "password", label: strings.t("tab.password"), icon: "󰌾" },
-                { value: "user", label: strings.t("tab.user"), icon: "󰀄" },
-                { value: "vendors", label: strings.t("tab.vendors"), icon: "󰏖" }
-              ]
-
-              delegate: Button {
-                required property var modelData
-                text: modelData.label
-                iconText: modelData.icon
-                selected: keyCatcher.activeTab === modelData.value
-                bordered: true
-                foreground: Commons.Color.foreground
-                background: Commons.Color.background
-                accent: Commons.Color.accent
-                fontFamily: Style.font.family
-                fontSize: Style.font.bodySmall
-                onClicked: {
-                  keyCatcher.activeTab = modelData.value;
-                  flick.contentY = 0;
-                }
-              }
+            fontSize: Style.font.bodySmall
+            options: [
+              { value: "backdrop", label: strings.t("tab.backdrop"), icon: "󰨇" },
+              { value: "login", label: strings.t("tab.login"), icon: "󰌾" },
+              { value: "widgets", label: strings.t("tab.widgets"), icon: "󰓚" },
+              { value: "behavior", label: strings.t("tab.behavior"), icon: "󰍹" }
+            ]
+            value: keyCatcher.activeTab
+            onChanged: function (next) {
+              keyCatcher.activeTab = next;
+              flick.contentY = 0;
             }
           }
 
@@ -852,10 +960,18 @@ Panel {
             width: column.width
           }
 
-          TypeTab {
-            id: typeTab
+          BackdropTab {
+            id: backdropTab
             width: column.width
-            visible: keyCatcher.activeTab === "type"
+            visible: keyCatcher.activeTab === "backdrop"
+            panelRoot: root
+            strings: root.translations
+          }
+
+          LoginTab {
+            id: loginTab
+            width: column.width
+            visible: keyCatcher.activeTab === "login"
             panelRoot: root
             strings: root.translations
           }
@@ -867,40 +983,10 @@ Panel {
             strings: root.translations
           }
 
-          AppearanceTab {
+          BehaviorTab {
+            id: behaviorTab
             width: column.width
-            visible: keyCatcher.activeTab === "appearance"
-            panelRoot: root
-            strings: root.translations
-          }
-
-          DisplayTab {
-            id: displayTab
-            width: column.width
-            visible: keyCatcher.activeTab === "display"
-            panelRoot: root
-            strings: root.translations
-          }
-
-          PasswordTab {
-            id: passwordTab
-            width: column.width
-            visible: keyCatcher.activeTab === "password"
-            panelRoot: root
-            strings: root.translations
-          }
-
-          UserTab {
-            id: userTab
-            width: column.width
-            visible: keyCatcher.activeTab === "user"
-            panelRoot: root
-            strings: root.translations
-          }
-
-          VendorsTab {
-            width: column.width
-            visible: keyCatcher.activeTab === "vendors"
+            visible: keyCatcher.activeTab === "behavior"
             panelRoot: root
             strings: root.translations
           }
@@ -919,6 +1005,11 @@ Panel {
             font.pixelSize: Style.font.bodySmall
           }
         }
+      }
+
+      FileChooserDialog {
+        id: fileChooserDialog
+        strings: root.translations
       }
     }
   }

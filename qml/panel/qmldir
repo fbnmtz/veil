@@ -1,9 +1,10 @@
 module panel
 PlainText 1.0 PlainText.qml
-TypeTab 1.0 TypeTab.qml
+SectionCard 1.0 SectionCard.qml
+ColorPickerRow 1.0 ColorPickerRow.qml
+FileChooserDialog 1.0 FileChooserDialog.qml
+FilePickerRow 1.0 FilePickerRow.qml
+BackdropTab 1.0 BackdropTab.qml
+LoginTab 1.0 LoginTab.qml
 WidgetsTab 1.0 WidgetsTab.qml
-AppearanceTab 1.0 AppearanceTab.qml
-DisplayTab 1.0 DisplayTab.qml
-PasswordTab 1.0 PasswordTab.qml
-UserTab 1.0 UserTab.qml
-VendorsTab 1.0 VendorsTab.qml
+BehaviorTab 1.0 BehaviorTab.qml

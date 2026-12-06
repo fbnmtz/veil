@@ -1,14 +1,14 @@
 #!/bin/bash
 
 # Resolve the lock video chosen in ~/.config/omarchy/lock.json.
-# Usage: video-path.sh <intro|loop|file> <index> [path]
+# Usage: video-path.sh <intro|loop|file> <index> [path] [theme-folder]
 
 set -uo pipefail
 
 kind=${1:-intro}
 index=${2:-0}
 explicit=${3:-}
-theme="${HOME}/.local/state/omarchy/current/theme/backgrounds"
+theme_folder=${4:-}
 
 if [[ $kind == "file" && -n $explicit ]]; then
   printf '%s\n' "$explicit"
@@ -18,11 +18,28 @@ fi
 [[ $index =~ ^[0-9]+$ ]] || index=0
 
 case $kind in
-  loop) dir="${theme}/loops" ;;
-  intro|*) dir="${theme}/intros" ;;
+  loop) sub_rel="backgrounds/loops" ;;
+  intro|*) sub_rel="backgrounds/intros" ;;
 esac
 
-[[ -d $dir ]] || exit 0
+dir=""
+if [[ -n $theme_folder ]]; then
+  if [[ $theme_folder != */* && $theme_folder != .* ]]; then
+    for base in \
+      "${HOME}/.config/omarchy/themes" \
+      "${OMARCHY_PATH:-/usr/share/omarchy}/themes" \
+      "/usr/share/omarchy/themes"; do
+      if [[ -d "$base/$theme_folder/$sub_rel" ]]; then
+        dir="$base/$theme_folder/$sub_rel"
+        break
+      fi
+    done
+  fi
+else
+  dir="${HOME}/.local/state/omarchy/current/theme/${sub_rel}"
+fi
+
+[[ -n $dir && -d $dir ]] || exit 0
 
 find "$dir" -maxdepth 1 -type f \
   \( -iname '*.mp4' -o -iname '*.m4v' -o -iname '*.mov' -o -iname '*.webm' -o -iname '*.mkv' -o -iname '*.avi' \) \

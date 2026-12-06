@@ -102,7 +102,13 @@ Item {
     property string kind: root.config ? String(root.config.background.videoKind || "intro") : "intro"
     property string index: root.config ? String(root.config.background.videoIndex || 0) : "0"
     property string explicitPath: root.config ? String(root.config.background.videoPath || "") : ""
-    command: [root.videoScript, kind, index, explicitPath]
+    property string themeFolder: root.config ? String(root.config.background.theme || "") : ""
+    command: [root.videoScript, kind, index, explicitPath, themeFolder]
+
+    onKindChanged: if (root.active && root.wantsVideo && !running) running = true
+    onIndexChanged: if (root.active && root.wantsVideo && !running) running = true
+    onExplicitPathChanged: if (root.active && root.wantsVideo && !running) running = true
+    onThemeFolderChanged: if (root.active && root.wantsVideo && !running) running = true
 
     stdout: StdioCollector {
       waitForEnd: true

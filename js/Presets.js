@@ -54,6 +54,8 @@ function defaultConfig() {
     background: {
       // "theme" = still image (optionally `imagePath`); "video" = intro/loop/file.
       source: "theme",
+      // Installed theme folder slug ("" = active system theme).
+      theme: "",
       // `imagePath` customizes which theme image is used on the lock screen;
       // "" uses the active theme's current background.
       imagePath: "",

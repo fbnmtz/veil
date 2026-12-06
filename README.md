@@ -37,12 +37,12 @@ Validate the folder at any time with `omarchy plugin validate ~/.config/omarchy/
 ## Files
 
 - `Service.qml` — session lock / preview service; injects `config` and `stats` into both `LockView`s and resolves active vendor backgrounds
-- `Panel.qml`, `qml/panel/` — bar widget shell and per-tab panels (`TypeTab`, `WidgetsTab`, `AppearanceTab`, `DisplayTab`, `PasswordTab`, `UserTab`, `VendorsTab`, `PlainText`)
+- `Panel.qml`, `qml/panel/` — bar widget shell and per-tab panels (`BackdropTab`, `LoginTab`, `WidgetsTab`, `BehaviorTab`, `FileChooserDialog`, `FilePickerRow`, `SectionCard`, `ColorPickerRow`, `PlainText`)
 - `qml/lock/` — lock UI and components (`LockView`, `LockConfig`, `Stats`, `UserBadge`, `VideoLayer`, `Zone`, `WidgetHost`, `ValueWidget`)
 - `qml/graphics/` — `Gauge`, `Bar`, `Pie`, `Sparkline`
 - `js/` — shared JS modules (`Config.js`, `Presets.js`, `Widgets.js`, `StatsModel.js`, `FingerprintModel.js`)
 - `scripts/python/` — `lockctl.py` (config writer/validator) and `vendors.py` (vendor discovery and resolver)
-- `scripts/bash/` — helper scripts invoked by QML (`stats.sh`, `currency.sh`, `user-info.sh`, `video-path.sh`, `poster.sh`, `theme-images.sh`, `intro-videos.sh`, `background-info.sh`, `fingerprint-check.sh`, `stranded-lock-check.sh`, `wake.sh`, `blank.sh`)
+- `scripts/bash/` — helper scripts invoked by QML (`stats.sh`, `currency.sh`, `user-info.sh`, `themes.sh`, `video-path.sh`, `poster.sh`, `background-info.sh`, `fingerprint-check.sh`, `stranded-lock-check.sh`, `wake.sh`, `blank.sh`)
 - `i18n/` — translation catalogs (`en.json`, `pt-BR.json`)
 - `vendors/` — external lockscreen customization projects (see [`vendors/dynamic-wallpaper/README.md`](vendors/dynamic-wallpaper/README.md) for the bundled `dynamic-wallpaper` vendor)
 - `CREDITS.md` — credits for bundled assets and vendored projects
@@ -63,6 +63,7 @@ Full example:
 {
   "background": {
     "source": "theme",
+    "theme": "",
     "imagePath": "",
     "videoKind": "intro",
     "videoIndex": 0,
@@ -123,16 +124,13 @@ If `widgets` is absent, a default set (clock, date, weather) is used. To customi
 Besides editing the JSON by hand, the plugin ships a bar widget with the same look as Omarchy's panels (lock glyph, `PanelHero`, chips, switches and sliders). It lives alongside the lock in `~/.config/omarchy/plugins/veil/` and always writes to the same `~/.config/omarchy/lock.json` — no parallel file, no shell restart. `manifest.json` declares both `service` and `bar-widget`, so enabling the plugin gives you both.
 
 - **Left click:** opens the panel; **right click:** previews the lock.
-- The tabs sit at the top of the panel, just below the header, and the window was reduced to `560×700`. The header shows **Current theme · NAME** before the controls.
+- The tabs sit on a single row at the top of the panel (`640×720`), just below the header. The header displays the active theme pill and background source summary.
 
-- **Type** (`type`): choose the background — **theme image** (optionally pick a specific image from the active theme's `backgrounds/`, or **Current theme image**) or **video** (`intro` / `loop` / `file`, intro index and absolute path). No pre-configured layout models.
-- **Widgets** (`widgets`): choose which of the sixteen widgets appear and where each one sits. The **Reset to default widgets** button clears the customization and restores the default set.
-- **Appearance:** animations, glint, scrim, seconds on the clock, transition (ms) and dim.
-- **Password** (`password`): style and customize the password input box.
-- **User** (`user`): toggle user avatar and name on the lock screen and customize layout, avatar shape/size, name source, colors, and spacing.
-- **Display:** buttons for `30 s`, `1 min`, `3 min` and `5 min` to blank the screen after locking; check **Custom time** to type any value in seconds (`0` = never).
-- **Vendors** (`vendors`): enable external vendor projects from `vendors/` (such as `dynamic-wallpaper` with 25 time-of-day packs and auto/manual hour selection) and apply multi-vendor lockscreen customizations.
-- Action controls (preview, hide preview, reload JSON and bar/tray) live in the panel header; there is no **Actions** tab anymore.
+- **Backdrop** (`backdrop`): choose **Theme** (pick the active system theme or any installed theme, then choose **Image** or **Video** `intro` / `loop` from that theme, or browse a custom image/video file via the built-in FileChooser) or **Vendor** (external projects under `vendors/`, searchable styles, and hourly clock/manual controls), alongside a live preview and **Blur / Dim / Scrim** treatment.
+- **Login** (`login`): shared live centerpiece preview (`UserBadge` + `Password` box) with sub-tabs for **Password** (style, dimensions, radius, border, font scale, color swatches) and **User** (enable, avatar/name toggles, `above`/`card`/`compact` layout, avatar shape/size, identity source, colors).
+- **Widgets** (`widgets`): zone/active filter bar, quick reset, clock seconds toggle, and compact widget rows with position, font size (`px`), and color dot preview.
+- **Behavior** (`behavior`): **Motion & Effects** (animations, clock glint, transition fade) and **Screen Blanking** (`30 s`, `1 min`, `3 min`, `5 min`, or custom seconds; `0` = never).
+- Action controls (preview, reload JSON, and bar/tray) live in the panel header.
 
 Switching tabs scrolls back to the top, so each group appears in full without a long scroll.
 
@@ -149,7 +147,7 @@ The panel also responds over IPC, which is handy in scripts:
 omarchy-shell veil status
 omarchy-shell veil location
 omarchy-shell veil tab
-omarchy-shell veil setTab type       # type | widgets | appearance | display | password | user | vendors
+omarchy-shell veil setTab backdrop   # backdrop | login | widgets | behavior (legacy aliases also supported)
 omarchy-shell veil setBool animations.enabled false
 omarchy-shell veil setInt display.blankAfterSeconds 300
 omarchy-shell veil setValue animations.fade '240'
