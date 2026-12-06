@@ -44,8 +44,9 @@ Validate the folder at any time with `omarchy plugin validate ~/.config/omarchy/
 - `graphics/` — `Gauge`, `Bar`, `Pie`, `Sparkline`
 - `VideoLayer.qml`, `video-path.sh` — crisp theme image or intro/loop video
 - `Service.qml` — untouched original; only injects `config` and `stats` into both `LockView`s
-- `Panel.qml`, `Config.js`, `lockctl.py`, `i18n/` — bar widget that configures `lock.json`
-- `CREDITS.md` — credits for bundled assets
+- `Panel.qml`, `Config.js`, `lockctl.py`, `vendors.py`, `i18n/` — bar widget that configures `lock.json` and discovers vendor customizations
+- `vendors/` — external lockscreen customization projects (including `dynamic-wallpaper`)
+- `CREDITS.md` — credits for bundled assets and vendored projects
 
 ## User configuration
 
@@ -88,7 +89,14 @@ Full example:
   "animations": { "enabled": true, "glint": true, "fade": 220 },
   "clock": { "seconds": false },
   "display": { "blankAfterSeconds": 180 },
-  "currency": { "from": "USD", "to": "BRL" }
+  "currency": { "from": "USD", "to": "BRL" },
+  "vendor": {
+    "enabled": false,
+    "id": "dynamic-wallpaper",
+    "style": "firewatch",
+    "hourMode": "auto",
+    "manualHour": 12
+  }
 }
 ```
 
@@ -106,6 +114,7 @@ Besides editing the JSON by hand, the plugin ships a bar widget with the same lo
 - **Appearance:** animations, glint, scrim, seconds on the clock, transition (ms) and dim.
 - **Password** (`password`): style and customize the password input box.
 - **Display:** buttons for `30 s`, `1 min`, `3 min` and `5 min` to blank the screen after locking; check **Custom time** to type any value in seconds (`0` = never).
+- **Vendors** (`vendors`): enable external vendor projects from `vendors/` (such as `dynamic-wallpaper` with 25 time-of-day packs and auto/manual hour selection) and apply multi-vendor lockscreen customizations.
 - Action controls (preview, hide preview, reload JSON and bar/tray) live in the panel header; there is no **Actions** tab anymore.
 
 Switching tabs scrolls back to the top, so each group appears in full without a long scroll.
@@ -123,7 +132,7 @@ The panel also responds over IPC, which is handy in scripts:
 omarchy-shell veil status
 omarchy-shell veil location
 omarchy-shell veil tab
-omarchy-shell veil setTab type       # type | widgets | appearance | display | password
+omarchy-shell veil setTab type       # type | widgets | appearance | display | password | vendors
 omarchy-shell veil setBool animations.enabled false
 omarchy-shell veil setInt display.blankAfterSeconds 300
 omarchy-shell veil setValue animations.fade '240'
@@ -267,6 +276,37 @@ Customization (also in the panel's **Password** tab; written by `lockctl.py`):
 - `background` / `borderColor` / `textColor` / `placeholderColor`: `""` = theme; `#RGB`, `#RRGGBB`, `#AARRGGBB`.
 - `fontScale` 0.5–2.0 (default 1.0).
 - Error state still uses `lock.border-error` unless `borderColor` is set; fingerprint theming and PAM/`WlSessionLock` are untouched.
+
+
+## Vendors (`vendor`)
+
+Veil supports external lockscreen customization projects placed under `vendors/` and configured from the **Vendors** tab (`omarchy-shell veil setTab vendors`) or `~/.config/omarchy/lock.json`:
+
+```json
+"vendor": {
+  "enabled": true,
+  "id": "dynamic-wallpaper",
+  "style": "firewatch",
+  "hourMode": "auto",
+  "manualHour": 12
+}
+```
+
+### Bundled vendor: `dynamic-wallpaper`
+
+- **Source:** [adi1090x/dynamic-wallpaper](https://github.com/adi1090x/dynamic-wallpaper) by Aditya Shakya (`@adi1090x`)
+- **Documentation:** [`vendors/dynamic-wallpaper/README.md`](vendors/dynamic-wallpaper/README.md)
+- **License:** GPL-3.0 ([`vendors/dynamic-wallpaper/LICENSE`](vendors/dynamic-wallpaper/LICENSE))
+- **Location:** `vendors/dynamic-wallpaper/` (internal symlinks in `images/` were converted to hardlinks so `omarchy plugin validate` passes without symlinks)
+
+`dynamic-wallpaper` ships **25 time-of-day wallpaper sets** (`aurora`, `beach`, `bitday`, `chihuahuan`, `cliffs`, `colony`, `desert`, `earth`, `exodus`, `factory`, `firewatch`, `forest`, `gradient`, `home`, `island`, `lake`, `lakeside`, `market`, `mojave`, `moon`, `mountains`, `room`, `sahara`, `street`, and `tokyo`), each with 24 hourly images (`0`–`23`).
+
+- `hourMode: "auto"` (default) picks the image matching the current local hour and updates automatically while locked or previewing.
+- `hourMode: "manual"` pins `manualHour` (`0`–`23`) so you can test or lock in a specific time of day.
+
+### Adding custom vendors (`vendor.json`)
+
+Any subdirectory `vendors/<vendor-id>/` containing a `vendor.json` (`schemaVersion: 1`) is automatically discovered by `vendors.py` and listed in the **Vendors** tab. A vendor style can supply `background` (`static` file or `hourly` directory) as well as optional `widgets`, `password`, and `appearance` presets applied via `lockctl.py apply-vendor <vendor-id> <style-id>`.
 
 ## Animation
 

@@ -37,6 +37,7 @@ Panel {
     return base + "/omarchy/lock.json";
   }
   readonly property string lockctlPath: Qt.resolvedUrl("lockctl.py").toString().replace(/^file:\/\//, "")
+  readonly property string vendorsScript: Qt.resolvedUrl("vendors.py").toString().replace(/^file:\/\//, "")
 
   property var cfg: Config.defaults()
   property string statusText: ""
@@ -183,6 +184,17 @@ Panel {
   readonly property int fade: Number(root.setting("animations", "fade", 220))
   readonly property int blankSeconds: Number(root.setting("display", "blankAfterSeconds", 180))
   readonly property bool blankCustom: root.setting("display", "blankCustom", [30, 60, 180, 300].indexOf(root.blankSeconds) < 0) === true
+  readonly property bool vendorEnabled: root.setting("vendor", "enabled", false) === true
+  readonly property string vendorId: String(root.setting("vendor", "id", "dynamic-wallpaper"))
+  readonly property string vendorStyle: String(root.setting("vendor", "style", "firewatch"))
+  readonly property string vendorHourMode: String(root.setting("vendor", "hourMode", "auto"))
+  readonly property int vendorManualHour: Number(root.setting("vendor", "manualHour", 12))
+  property var vendorCatalog: []
+  property int vendorCurrentHour: new Date().getHours()
+  property string vendorPreviewImagePath: ""
+  property int vendorPreviewHour: 12
+  property string vendorPreviewFileName: ""
+  property bool vendorPreviewQueued: false
   readonly property var widgetTypes: Widgets.types()
   readonly property var zoneOptions: [
     {
@@ -293,11 +305,89 @@ Panel {
     root.setValue("widgets", null);
   }
 
+  function activeVendorObj() {
+    if (!root.vendorCatalog || root.vendorCatalog.length === 0)
+      return null;
+    for (var i = 0; i < root.vendorCatalog.length; i++) {
+      if (root.vendorCatalog[i].id === root.vendorId)
+        return root.vendorCatalog[i];
+    }
+    return root.vendorCatalog[0];
+  }
+
+  function activeVendorStyleObj() {
+    var vendor = root.activeVendorObj();
+    if (!vendor || !vendor.styles || vendor.styles.length === 0)
+      return null;
+    for (var i = 0; i < vendor.styles.length; i++) {
+      if (vendor.styles[i].id === root.vendorStyle)
+        return vendor.styles[i];
+    }
+    return vendor.styles[0];
+  }
+
+  function vendorDropdownOptions() {
+    var opts = [];
+    for (var i = 0; i < root.vendorCatalog.length; i++) {
+      var v = root.vendorCatalog[i];
+      opts.push({ value: String(v.id), label: String(v.name || v.id) });
+    }
+    return opts;
+  }
+
+  function vendorStyleDropdownOptions() {
+    var vendor = root.activeVendorObj();
+    if (!vendor || !vendor.styles)
+      return [];
+    var opts = [];
+    for (var i = 0; i < vendor.styles.length; i++) {
+      var s = vendor.styles[i];
+      opts.push({ value: String(s.id), label: String(s.label || s.id) });
+    }
+    return opts;
+  }
+
+  function refreshVendors() {
+    if (!vendorListProc.running)
+      vendorListProc.running = true;
+  }
+
+  function refreshVendorPreview() {
+    if (!root.vendorId || root.vendorId.length === 0)
+      return;
+    if (vendorPreviewProc.running) {
+      root.vendorPreviewQueued = true;
+      return;
+    }
+    root.vendorPreviewQueued = false;
+    vendorPreviewProc.command = [
+      "python3",
+      root.vendorsScript,
+      "resolve",
+      root.vendorId,
+      root.vendorStyle,
+      root.vendorHourMode,
+      String(root.vendorManualHour)
+    ];
+    vendorPreviewProc.running = true;
+  }
+
+  function applyVendorCustomizations(vendorId, styleId) {
+    root.pendingWrites.push({
+      action: "apply-vendor",
+      key: "vendor",
+      vendorId: String(vendorId || ""),
+      styleId: String(styleId || "")
+    });
+    root.flushWrites();
+  }
+
   // lockctl.py validates every dotted key, so no UI state can write an
   // unexpected value into the lock config. Writes are queued because Process
   // cannot be restarted while it is still running.
   function setValue(key, value) {
     root.pendingWrites.push({
+      action: "set",
       key: key,
       value: value
     });
@@ -310,7 +400,10 @@ Panel {
     var next = root.pendingWrites.shift();
     root.lastKey = next.key;
     root.writing = true;
-    setProc.command = ["python3", root.lockctlPath, "set", next.key, JSON.stringify(next.value)];
+    if (next.action === "apply-vendor")
+      setProc.command = ["python3", root.lockctlPath, "apply-vendor", next.vendorId, next.styleId];
+    else
+      setProc.command = ["python3", root.lockctlPath, "set", next.key, JSON.stringify(next.value)];
     setProc.running = true;
   }
 
@@ -389,6 +482,67 @@ Panel {
       selectedVideoProc.running = true;
   }
 
+  Process {
+    id: vendorListProc
+    command: ["python3", root.vendorsScript, "list"]
+    stdout: StdioCollector {
+      id: vendorListStdout
+      waitForEnd: true
+    }
+    onExited: function (exitCode) {
+      if (exitCode !== 0)
+        return;
+      try {
+        var parsed = JSON.parse(String(vendorListStdout.text || ""));
+        if (parsed && Array.isArray(parsed.vendors)) {
+          root.vendorCatalog = parsed.vendors;
+          if (parsed.hour !== undefined)
+            root.vendorCurrentHour = Number(parsed.hour);
+        }
+      } catch (error) {
+        console.warn("veil: failed to parse vendor list:", error);
+      }
+      root.refreshVendorPreview();
+    }
+  }
+
+  Process {
+    id: vendorPreviewProc
+    stdout: StdioCollector {
+      id: vendorPreviewStdout
+      waitForEnd: true
+    }
+    onExited: function (exitCode) {
+      if (exitCode === 0) {
+        try {
+          var parsed = JSON.parse(String(vendorPreviewStdout.text || ""));
+          if (parsed && parsed.ok) {
+            var path = String(parsed.imagePath || "");
+            var parts = path.split("/");
+            root.vendorPreviewImagePath = path;
+            root.vendorPreviewHour = Number(parsed.hour !== undefined ? parsed.hour : 12);
+            root.vendorPreviewFileName = parts.length > 0 ? parts[parts.length - 1] : "";
+          }
+        } catch (error) {
+          console.warn("veil: failed to parse vendor preview:", error);
+        }
+      }
+      if (root.vendorPreviewQueued) {
+        root.vendorPreviewQueued = false;
+        root.refreshVendorPreview();
+      }
+    }
+  }
+
+  onVendorIdChanged: root.refreshVendorPreview()
+  onVendorStyleChanged: root.refreshVendorPreview()
+  onVendorHourModeChanged: root.refreshVendorPreview()
+  onVendorManualHourChanged: root.refreshVendorPreview()
+  onOpenedChanged: {
+    if (root.opened)
+      root.refreshVendorPreview();
+  }
+
   Component.onCompleted: {
     root.reload();
     if (!backgroundLinkProc.running)
@@ -399,6 +553,7 @@ Panel {
       introVideosProc.running = true;
     if (!selectedVideoProc.running)
       selectedVideoProc.running = true;
+    root.refreshVendors();
   }
 
   // Panel.qml's own IPC helper is disabled above so this one can expose the
@@ -465,7 +620,7 @@ Panel {
       var content = panel.loadedContent;
       if (!content)
         return "closed";
-      if (["type", "widgets", "appearance", "display", "password"].indexOf(name) < 0)
+      if (["type", "widgets", "appearance", "display", "password", "vendors"].indexOf(name) < 0)
         return "unknown";
       content.activeTab = name;
       if (content.panelFlick)
@@ -496,7 +651,7 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: panel.loadedContent
-    contentWidth: panel.fittedContentWidth(Style.space(560))
+    contentWidth: panel.fittedContentWidth(Style.space(610))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(700))
 
     content: PanelKeyCatcher {
@@ -636,6 +791,11 @@ Panel {
                 value: "password",
                 label: strings.t("tab.password"),
                 icon: "󰌾"
+              },
+              {
+                value: "vendors",
+                label: strings.t("tab.vendors"),
+                icon: "󰏖"
               }
             ]
             value: keyCatcher.activeTab
@@ -653,6 +813,44 @@ Panel {
             width: column.width
             visible: keyCatcher.activeTab === "type"
             spacing: Style.space(6)
+
+            Rectangle {
+              width: parent.width
+              visible: root.vendorEnabled
+              radius: Style.cornerRadius
+              color: Style.selectedFillFor(Commons.Color.accent, Commons.Color.accent)
+              border.width: Math.max(1, Style.space(1))
+              border.color: Style.selectedBorderFor(Commons.Color.accent, Commons.Color.accent)
+              implicitHeight: vendorBannerCol.implicitHeight + Style.space(12)
+
+              Column {
+                id: vendorBannerCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.margins: Style.space(8)
+                spacing: Style.space(6)
+
+                Text {
+                  width: parent.width
+                  wrapMode: Text.WordWrap
+                  textFormat: Text.PlainText
+                  text: strings.t("vendors.activeBanner").arg((root.activeVendorObj() ? root.activeVendorObj().name : root.vendorId) + " · " + (root.activeVendorStyleObj() ? root.activeVendorStyleObj().label : root.vendorStyle))
+                  color: Commons.Color.popups.text
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.bodySmall
+                }
+
+                Button {
+                  text: strings.t("vendors.disableOverride")
+                  fontFamily: Style.font.family
+                  fontSize: Style.font.bodySmall
+                  foreground: Commons.Color.popups.text
+                  bordered: true
+                  onClicked: root.setValue("vendor.enabled", false)
+                }
+              }
+            }
 
             Column {
               width: column.width
@@ -1304,6 +1502,308 @@ Panel {
                   TextField { width: parent.width; text: root.passwordPlaceholderColorValue; placeholderText: strings.t("password.themeColor"); onEditingFinished: { if (text !== root.passwordPlaceholderColorValue) root.setValue("password.placeholderColor", text); } }
                 }
               }
+            }
+          }
+
+          Column {
+            id: vendorsTab
+            width: column.width
+            visible: keyCatcher.activeTab === "vendors"
+            spacing: Style.space(8)
+
+            readonly property var currentVendor: root.activeVendorObj()
+            readonly property var currentStyle: root.activeVendorStyleObj()
+            readonly property bool supportsHour: !!(currentStyle ? currentStyle.supportsHour : (currentVendor && currentVendor.supportsHour))
+            readonly property bool hasCustomizations: !!(currentStyle && currentStyle.hasCustomizations)
+
+            PanelSectionHeader {
+              width: parent.width
+              text: strings.t("section.vendors")
+            }
+
+            Text {
+              textFormat: Text.PlainText
+              width: parent.width
+              wrapMode: Text.WordWrap
+              text: strings.t("vendors.hint")
+              color: Qt.darker(Commons.Color.popups.text, 1.35)
+              font.family: Style.font.family
+              font.pixelSize: Style.font.bodySmall
+            }
+
+            Toggle {
+              width: parent.width
+              label: strings.t("vendors.enable")
+              description: strings.t("vendors.enableHint")
+              checked: root.vendorEnabled
+              foreground: Commons.Color.popups.text
+              accent: Commons.Color.accent
+              onClicked: root.setValue("vendor.enabled", !root.vendorEnabled)
+            }
+
+            Text {
+              textFormat: Text.PlainText
+              width: parent.width
+              wrapMode: Text.WordWrap
+              visible: root.vendorCatalog.length === 0
+              text: strings.t("vendors.noVendors")
+              color: Qt.darker(Commons.Color.popups.text, 1.35)
+              font.family: Style.font.family
+              font.pixelSize: Style.font.bodySmall
+            }
+
+            Column {
+              width: parent.width
+              visible: root.vendorCatalog.length > 0
+              spacing: Style.space(8)
+
+              Text {
+                textFormat: Text.PlainText
+                width: parent.width
+                text: strings.t("vendors.vendor")
+                color: Qt.darker(Commons.Color.popups.text, 1.35)
+                font.family: Style.font.family
+                font.pixelSize: Style.font.bodySmall
+              }
+
+              Dropdown {
+                width: parent.width
+                showLabel: false
+                label: strings.t("vendors.vendor")
+                value: vendorsTab.currentVendor ? String(vendorsTab.currentVendor.id) : root.vendorId
+                options: root.vendorDropdownOptions()
+                fontFamily: Style.font.family
+                onChanged: function (next) {
+                  root.setValue("vendor.id", next);
+                  for (var i = 0; i < root.vendorCatalog.length; i++) {
+                    if (root.vendorCatalog[i].id === next && root.vendorCatalog[i].styles && root.vendorCatalog[i].styles.length > 0) {
+                      root.setValue("vendor.style", String(root.vendorCatalog[i].styles[0].id));
+                      break;
+                    }
+                  }
+                }
+              }
+
+              Rectangle {
+                width: parent.width
+                visible: !!vendorsTab.currentVendor
+                radius: Style.cornerRadius
+                color: Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.05)
+                border.width: Math.max(1, Style.space(1))
+                border.color: Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.14)
+                implicitHeight: vendorMetaCol.implicitHeight + Style.space(12)
+
+                Column {
+                  id: vendorMetaCol
+                  anchors.left: parent.left
+                  anchors.right: parent.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  anchors.margins: Style.space(8)
+                  spacing: Style.space(3)
+
+                  Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    text: vendorsTab.currentVendor ? String(vendorsTab.currentVendor.description || "") : ""
+                    visible: text.length > 0
+                    color: Commons.Color.popups.text
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.bodySmall
+                  }
+
+                  Text {
+                    width: parent.width
+                    textFormat: Text.PlainText
+                    wrapMode: Text.WordWrap
+                    text: {
+                      if (!vendorsTab.currentVendor)
+                        return "";
+                      var parts = [];
+                      if (vendorsTab.currentVendor.author)
+                        parts.push(strings.t("vendors.author") + ": " + String(vendorsTab.currentVendor.author));
+                      if (vendorsTab.currentVendor.license)
+                        parts.push(strings.t("vendors.license") + ": " + String(vendorsTab.currentVendor.license));
+                      if (vendorsTab.currentVendor.capabilities && vendorsTab.currentVendor.capabilities.length > 0)
+                        parts.push(strings.t("vendors.capabilities") + ": " + vendorsTab.currentVendor.capabilities.join(", "));
+                      return parts.join("  ·  ");
+                    }
+                    color: Qt.darker(Commons.Color.popups.text, 1.35)
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.bodySmall
+                  }
+                }
+              }
+
+              Text {
+                textFormat: Text.PlainText
+                width: parent.width
+                text: strings.t("vendors.style")
+                color: Qt.darker(Commons.Color.popups.text, 1.35)
+                font.family: Style.font.family
+                font.pixelSize: Style.font.bodySmall
+              }
+
+              Dropdown {
+                width: parent.width
+                showLabel: false
+                label: strings.t("vendors.style")
+                value: vendorsTab.currentStyle ? String(vendorsTab.currentStyle.id) : root.vendorStyle
+                options: root.vendorStyleDropdownOptions()
+                fontFamily: Style.font.family
+                onChanged: function (next) {
+                  root.setValue("vendor.style", next);
+                }
+              }
+
+              Column {
+                width: parent.width
+                visible: vendorsTab.supportsHour
+                spacing: Style.space(6)
+
+                Text {
+                  textFormat: Text.PlainText
+                  width: parent.width
+                  text: strings.t("vendors.hourMode")
+                  color: Qt.darker(Commons.Color.popups.text, 1.35)
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.bodySmall
+                }
+
+                ButtonGroup {
+                  width: parent.width
+                  options: [
+                    {
+                      value: "auto",
+                      label: strings.t("vendors.hourAuto"),
+                      icon: "󰔚"
+                    },
+                    {
+                      value: "manual",
+                      label: strings.t("vendors.hourManual"),
+                      icon: "󰧓"
+                    }
+                  ]
+                  value: root.vendorHourMode
+                  onChanged: function (next) {
+                    root.setValue("vendor.hourMode", next);
+                  }
+                }
+
+                Text {
+                  textFormat: Text.PlainText
+                  width: parent.width
+                  visible: root.vendorHourMode === "auto"
+                  text: strings.t("vendors.hourCurrent").arg(Commons.I18n.formatNumber(root.vendorPreviewHour))
+                  color: Qt.darker(Commons.Color.popups.text, 1.35)
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.bodySmall
+                }
+
+                Column {
+                  width: parent.width
+                  visible: root.vendorHourMode === "manual"
+                  spacing: Style.spacing.xs
+
+                  Text {
+                    textFormat: Text.PlainText
+                    width: parent.width
+                    text: strings.t("vendors.hourValue").arg(Commons.I18n.formatNumber(Math.round(vendorHourSlider.liveValue)))
+                    color: Qt.darker(Commons.Color.popups.text, 1.35)
+                    font.family: Style.font.family
+                    font.pixelSize: Style.font.bodySmall
+                  }
+
+                  PanelSlider {
+                    id: vendorHourSlider
+                    width: parent.width
+                    bar: root.bar
+                    value: root.vendorManualHour
+                    minimum: 0
+                    maximum: 23
+                    step: 1
+                    integer: true
+                    onReleased: function (next) {
+                      root.setValue("vendor.manualHour", Math.round(next));
+                    }
+                  }
+                }
+              }
+
+              PanelSectionHeader {
+                width: parent.width
+                text: strings.t("vendors.preview")
+                visible: root.vendorPreviewImagePath.length > 0
+              }
+
+              Image {
+                width: parent.width
+                height: Style.space(130)
+                fillMode: Image.PreserveAspectCrop
+                visible: root.vendorPreviewImagePath.length > 0
+                source: root.vendorPreviewImagePath.length > 0 ? Commons.Util.fileUrl(root.vendorPreviewImagePath) : ""
+              }
+
+              Text {
+                textFormat: Text.PlainText
+                width: parent.width
+                visible: root.vendorPreviewFileName.length > 0
+                elide: Text.ElideMiddle
+                text: (vendorsTab.currentVendor ? String(vendorsTab.currentVendor.name) : "") + " · " + (vendorsTab.currentStyle ? String(vendorsTab.currentStyle.label) : "") + " · " + root.vendorPreviewFileName
+                color: Qt.darker(Commons.Color.popups.text, 1.35)
+                font.family: Style.font.family
+                font.pixelSize: Style.font.bodySmall
+              }
+
+              Column {
+                width: parent.width
+                visible: vendorsTab.hasCustomizations
+                spacing: Style.space(6)
+
+                Text {
+                  textFormat: Text.PlainText
+                  width: parent.width
+                  wrapMode: Text.WordWrap
+                  text: strings.t("vendors.applyHint")
+                  color: Qt.darker(Commons.Color.popups.text, 1.35)
+                  font.family: Style.font.family
+                  font.pixelSize: Style.font.bodySmall
+                }
+
+                Button {
+                  width: parent.width
+                  text: strings.t("vendors.applyCustomizations")
+                  fontFamily: Style.font.family
+                  foreground: Commons.Color.popups.text
+                  bordered: true
+                  focusable: true
+                  onClicked: {
+                    if (vendorsTab.currentVendor && vendorsTab.currentStyle)
+                      root.applyVendorCustomizations(vendorsTab.currentVendor.id, vendorsTab.currentStyle.id);
+                  }
+                }
+              }
+
+              Text {
+                textFormat: Text.PlainText
+                width: parent.width
+                wrapMode: Text.WordWrap
+                visible: !vendorsTab.hasCustomizations
+                text: strings.t("vendors.backgroundOnlyHint")
+                color: Qt.darker(Commons.Color.popups.text, 1.35)
+                font.family: Style.font.family
+                font.pixelSize: Style.font.bodySmall
+              }
+            }
+
+            Button {
+              width: parent.width
+              text: strings.t("vendors.refresh")
+              fontFamily: Style.font.family
+              foreground: Commons.Color.popups.text
+              bordered: true
+              focusable: true
+              onClicked: root.refreshVendors()
             }
           }
 

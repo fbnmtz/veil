@@ -21,6 +21,7 @@ QtObject {
   readonly property var clock: root.data.clock || {}
   readonly property var display: root.data.display || {}
   readonly property var currency: root.data.currency || {}
+  readonly property var vendor: root.data.vendor || {}
 
   // 0 means "never blank"; negative or malformed values fall back to 180 s.
   readonly property int blankAfterSeconds: {

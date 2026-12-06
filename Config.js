@@ -69,6 +69,13 @@ function defaults() {
     currency: {
       from: "USD",
       to: "BRL"
+    },
+    vendor: {
+      enabled: false,
+      id: "dynamic-wallpaper",
+      style: "firewatch",
+      hourMode: "auto",
+      manualHour: 12
     }
   }
 }

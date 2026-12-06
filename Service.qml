@@ -18,6 +18,9 @@ Item {
   readonly property string stateHome: home + "/.local/state"
   readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
+  readonly property string vendorsScript: Qt.resolvedUrl("vendors.py").toString().replace(/^file:\/\//, "")
+  property int lastVendorHour: -1
+  property bool vendorResolveQueued: false
 
   property bool lockRequested: false
   property bool pendingSessionLock: false
@@ -182,7 +185,7 @@ Item {
     beginLock();
   }
 
-  function refreshBackground() {
+  function refreshStandardBackground() {
     var bg = lockConfig.background || {};
     var raw = bg.imagePath ? String(bg.imagePath) : "";
     // `imagePath` customizes the lock image; a malformed value (e.g. a stray
@@ -204,6 +207,32 @@ Item {
     }
     if (!readlinkProc.running)
       readlinkProc.running = true;
+  }
+
+  function refreshBackground() {
+    var v = lockConfig.vendor || {};
+    if (v.enabled === true && String(v.id || "").length > 0) {
+      root.lastVendorHour = new Date().getHours();
+      if (vendorResolveProc.running) {
+        root.vendorResolveQueued = true;
+        return;
+      }
+      root.vendorResolveQueued = false;
+      var hourMode = String(v.hourMode || "auto");
+      var manualHour = v.manualHour !== undefined ? Number(v.manualHour) : 12;
+      vendorResolveProc.command = [
+        "python3",
+        root.vendorsScript,
+        "resolve",
+        String(v.id || ""),
+        String(v.style || ""),
+        hourMode,
+        String(isFinite(manualHour) ? Math.round(manualHour) : 12)
+      ];
+      vendorResolveProc.running = true;
+      return;
+    }
+    root.refreshStandardBackground();
   }
 
   function refreshPoster() {
@@ -869,6 +898,65 @@ Item {
     interval: FingerprintModel.REACH_TIMEOUT_MS
     repeat: false
     onTriggered: root.timeoutFingerprintReach()
+  }
+
+  Timer {
+    id: vendorHourTimer
+    interval: 30000
+    repeat: true
+    running: (root.locked || root.previewVisible) && lockConfig.vendor && lockConfig.vendor.enabled === true && String(lockConfig.vendor.hourMode || "auto") === "auto"
+    onTriggered: {
+      var nowHour = new Date().getHours();
+      if (nowHour !== root.lastVendorHour)
+        root.refreshBackground();
+    }
+  }
+
+  Process {
+    id: vendorResolveProc
+    stdout: StdioCollector {
+      id: vendorResolveStdout
+      waitForEnd: true
+    }
+    onExited: function (exitCode) {
+      var v = lockConfig.vendor || {};
+      if (v.enabled !== true) {
+        if (root.vendorResolveQueued) {
+          root.vendorResolveQueued = false;
+          root.refreshBackground();
+        }
+        return;
+      }
+      var applied = false;
+      if (exitCode === 0) {
+        try {
+          var parsed = JSON.parse(String(vendorResolveStdout.text || ""));
+          if (parsed && parsed.ok && parsed.imagePath && String(parsed.imagePath).charAt(0) === "/") {
+            var nextPath = String(parsed.imagePath);
+            var sig = "vendor:" + String(parsed.vendorId || "") + ":" + String(parsed.styleId || "") + ":" + String(parsed.hour) + ":" + nextPath;
+            if (nextPath !== root.backgroundPath) {
+              root.videoPosterPath = "";
+              root.backgroundPath = nextPath;
+              root.backgroundSignature = sig;
+              root.backgroundVersion += 1;
+            } else if (sig !== root.backgroundSignature) {
+              root.backgroundSignature = sig;
+              root.backgroundVersion += 1;
+            }
+            root.refreshPoster();
+            applied = true;
+          }
+        } catch (error) {
+          console.warn("veil: failed to parse vendor resolve output:", error);
+        }
+      }
+      if (!applied)
+        root.refreshStandardBackground();
+      if (root.vendorResolveQueued) {
+        root.vendorResolveQueued = false;
+        root.refreshBackground();
+      }
+    }
   }
 
   Process {

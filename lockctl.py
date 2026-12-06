@@ -8,8 +8,11 @@ array (no shell), so no user input is ever interpolated into a command.
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
+
+import vendors as vendor_registry
 
 DEFAULTS = {
     "background": {
@@ -40,6 +43,13 @@ DEFAULTS = {
     "clock": {"seconds": False},
     "display": {"blankAfterSeconds": 180, "blankCustom": False},
     "currency": {"from": "USD", "to": "BRL"},
+    "vendor": {
+        "enabled": False,
+        "id": "dynamic-wallpaper",
+        "style": "firewatch",
+        "hourMode": "auto",
+        "manualHour": 12,
+    },
 }
 
 # No pre-configured "models". The user picks the background and widgets.
@@ -220,8 +230,26 @@ VALIDATORS = {
     "display.blankCustom": as_bool,
     "currency.from": as_code,
     "currency.to": as_code,
+    "vendor.enabled": as_bool,
+    "vendor.id": lambda v: as_slug_or_empty(v),
+    "vendor.style": lambda v: as_slug_or_empty(v),
+    "vendor.hourMode": lambda v: as_enum(v, {"auto", "manual"}),
+    "vendor.manualHour": lambda v: as_int(v, 0, 23),
     "widgets": as_widgets,
 }
+
+
+SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
+def as_slug_or_empty(value):
+    if not isinstance(value, str):
+        raise ValueError("expected a string identifier")
+    if value == "":
+        return ""
+    if ".." in value or not SLUG_RE.match(value):
+        raise ValueError("invalid identifier")
+    return value
 
 
 def merge(base: dict, override: dict) -> dict:
@@ -239,6 +267,67 @@ def effective_config(data: dict, saved: dict) -> dict:
     return merge(DEFAULTS, data)
 
 
+def apply_vendor(argv) -> int:
+    if len(argv) < 2:
+        print("usage: lockctl.py apply-vendor <vendor_id> <style_id>", file=sys.stderr)
+        return 2
+    vendor_id = as_slug_or_empty(argv[0])
+    style_id = as_slug_or_empty(argv[1])
+    if not vendor_id:
+        print("missing vendor id", file=sys.stderr)
+        return 2
+
+    resolved = vendor_registry.resolve_vendor(vendor_id, style_id)
+    if not resolved.get("ok"):
+        print(resolved.get("error", "unknown vendor"), file=sys.stderr)
+        return 2
+
+    path = config_path()
+    saved = read_config(path)
+    data = merge(DEFAULTS, saved)
+    vendor_cfg = dict(data.get("vendor") or {})
+    vendor_cfg["enabled"] = True
+    vendor_cfg["id"] = resolved["vendorId"]
+    vendor_cfg["style"] = resolved["styleId"]
+    data["vendor"] = vendor_cfg
+
+    customizations = resolved.get("customizations") or {}
+    if "widgets" in customizations:
+        data["widgets"] = as_widgets(customizations["widgets"])
+    if isinstance(customizations.get("password"), dict):
+        pw_group = dict(data.get("password") or {})
+        for field, raw_val in customizations["password"].items():
+            validator = VALIDATORS.get(f"password.{field}")
+            if validator is not None:
+                pw_group[field] = validator(raw_val)
+        data["password"] = pw_group
+    if isinstance(customizations.get("appearance"), dict):
+        app = customizations["appearance"]
+        bg_group = dict(data.get("background") or {})
+        anim_group = dict(data.get("animations") or {})
+        for field in ("blur", "dim", "scrim", "animation"):
+            if field in app:
+                validator = VALIDATORS.get(f"background.{field}")
+                if validator is not None:
+                    bg_group[field] = validator(app[field])
+        for field in ("enabled", "glint", "fade"):
+            if field in app:
+                validator = VALIDATORS.get(f"animations.{field}")
+                if validator is not None:
+                    anim_group[field] = validator(app[field])
+        data["background"] = bg_group
+        data["animations"] = anim_group
+
+    try:
+        write_config(path, data)
+    except OSError as error:
+        print(f"could not write config: {error}", file=sys.stderr)
+        return 1
+
+    print("ok")
+    return 0
+
+
 def main(argv) -> int:
     path = config_path()
     if len(argv) == 1 and argv[0] == "get":
@@ -246,8 +335,15 @@ def main(argv) -> int:
         print(json.dumps(effective_config(saved, saved), ensure_ascii=False))
         return 0
 
+    if len(argv) >= 1 and argv[0] == "apply-vendor":
+        try:
+            return apply_vendor(argv[1:])
+        except (ValueError, TypeError) as error:
+            print(f"invalid vendor customization: {error}", file=sys.stderr)
+            return 2
+
     if len(argv) != 3 or argv[0] != "set":
-        print("usage: lockctl.py get | set <dotted.key> <json-value>", file=sys.stderr)
+        print("usage: lockctl.py get | set <dotted.key> <json-value> | apply-vendor <vendor> <style>", file=sys.stderr)
         return 2
 
     key, raw = argv[1], argv[2]
