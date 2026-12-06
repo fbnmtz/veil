@@ -122,17 +122,45 @@ Column {
           visible: root.activeMode === "theme"
           spacing: Style.space(6)
 
-          SearchableDropdown {
-            id: themePicker
+          Row {
             width: parent.width
-            showLabel: false
-            label: root.strings ? root.strings.t("backdrop.themePicker") : ""
-            value: root.panelRoot ? root.panelRoot.effectiveThemeFolder : ""
-            options: root.panelRoot ? root.panelRoot.installedThemeOptions : []
-            fontFamily: Style.font.family
-            onChanged: function (next) {
-              if (root.panelRoot)
-                root.panelRoot.selectThemeFolder(next);
+            spacing: Style.space(4)
+
+            SearchableDropdown {
+              id: themePicker
+              anchors.verticalCenter: parent.verticalCenter
+              width: Math.max(0, parent.width - (applyThemeBtn.visible ? applyThemeBtn.width + Style.space(4) : 0) - manageThemesBtn.width - Style.space(4))
+              showLabel: false
+              label: root.strings ? root.strings.t("backdrop.themePicker") : ""
+              value: root.panelRoot ? root.panelRoot.effectiveThemeFolder : ""
+              options: root.panelRoot ? root.panelRoot.installedThemeOptions : []
+              fontFamily: Style.font.family
+              onChanged: function (next) {
+                if (root.panelRoot)
+                  root.panelRoot.selectThemeFolder(next);
+              }
+            }
+
+            PanelActionButton {
+              id: applyThemeBtn
+              anchors.verticalCenter: parent.verticalCenter
+              visible: root.panelRoot ? (root.panelRoot.effectiveThemeFolder.length > 0 && root.panelRoot.effectiveThemeFolder !== root.panelRoot.themeName) : false
+              enabled: !(root.panelRoot && root.panelRoot.themeActionBusy)
+              iconText: "󰸌"
+              tooltipText: root.strings ? root.strings.t("themeManager.applySelected") : "Apply as system theme"
+              fontFamily: Style.font.family
+              foreground: Commons.Color.accent
+              onClicked: if (root.panelRoot) root.panelRoot.applySystemTheme(root.panelRoot.effectiveThemeFolder)
+            }
+
+            PanelActionButton {
+              id: manageThemesBtn
+              anchors.verticalCenter: parent.verticalCenter
+              iconText: "󰏓"
+              tooltipText: root.strings ? root.strings.t("themeManager.openManager") : "Manage themes"
+              fontFamily: Style.font.family
+              foreground: Commons.Color.popups.text
+              onClicked: if (root.panelRoot) root.panelRoot.openThemeManager()
             }
           }
 

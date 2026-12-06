@@ -3,6 +3,7 @@
 # List installed Omarchy themes and their background images or videos.
 # Usage:
 #   themes.sh list
+#   themes.sh list-all
 #   themes.sh images [theme-folder]
 #   themes.sh videos <intro|loop> [theme-folder]
 
@@ -22,7 +23,12 @@ resolve_theme_dir() {
     "${HOME}/.config/omarchy/themes" \
     "${OMARCHY_PATH:-/usr/share/omarchy}/themes" \
     "/usr/share/omarchy/themes"; do
-    if [[ -d "$base/$folder/$sub" ]]; then
+    if [[ -n $sub ]]; then
+      if [[ -d "$base/$folder/$sub" ]]; then
+        printf '%s\n' "$base/$folder"
+        return 0
+      fi
+    elif [[ -d "$base/$folder" ]]; then
       printf '%s\n' "$base/$folder"
       return 0
     fi
@@ -38,7 +44,7 @@ resolve_backgrounds_dir() {
     if [[ $sub == "backgrounds" ]]; then
       printf '%s\n' "${HOME}/.local/state/omarchy/current/theme/backgrounds"
     else
-      printf '%s\n' "${HOME}/.local/state/omarchy/current/theme/${sub%/*}"
+      printf '%s\n' "${HOME}/.local/state/omarchy/current/theme/${sub}"
     fi
     return 0
   fi
@@ -51,7 +57,8 @@ format_theme_name() {
 }
 
 list_themes() {
-  local folders dir name
+  local include_all=${1:-0}
+  local folders dir name origin
   folders=$({
     if command -v omarchy-theme-list >/dev/null 2>&1; then
       omarchy-theme-list --folders 2>/dev/null
@@ -65,9 +72,18 @@ list_themes() {
 
   while IFS= read -r folder; do
     [[ -n $folder ]] || continue
-    dir=$(resolve_theme_dir "$folder" "backgrounds") || continue
+    if [[ $include_all -eq 1 ]]; then
+      dir=$(resolve_theme_dir "$folder" "backgrounds") || dir=$(resolve_theme_dir "$folder" "") || continue
+    else
+      dir=$(resolve_theme_dir "$folder" "backgrounds") || continue
+    fi
+    if [[ -d "${HOME}/.config/omarchy/themes/$folder" ]]; then
+      origin="user"
+    else
+      origin="system"
+    fi
     name=$(format_theme_name "$folder")
-    printf '%s\t%s\t%s\n' "$folder" "$name" "$dir"
+    printf '%s\t%s\t%s\t%s\n' "$folder" "$name" "$dir" "$origin"
   done <<<"$folders"
 }
 
@@ -112,11 +128,12 @@ list_videos() {
 }
 
 case $cmd in
-  list) list_themes ;;
+  list) list_themes 0 ;;
+  list-all) list_themes 1 ;;
   images) list_images "${2:-}" ;;
   videos) list_videos "${2:-intro}" "${3:-}" ;;
   *)
-    echo "usage: themes.sh list | images [theme-folder] | videos <intro|loop> [theme-folder]" >&2
+    echo "usage: themes.sh list | list-all | images [theme-folder] | videos <intro|loop> [theme-folder]" >&2
     exit 2
     ;;
 esac

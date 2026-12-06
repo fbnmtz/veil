@@ -97,7 +97,15 @@ Panel {
 
   readonly property string themeBackgroundsDir: root.stateHome + "/omarchy/current/theme/backgrounds"
   readonly property string themesScript: Qt.resolvedUrl("scripts/bash/themes.sh").toString().replace(/^file:\/\//, "")
+  readonly property string themeManageScript: Qt.resolvedUrl("scripts/bash/theme-manage.sh").toString().replace(/^file:\/\//, "")
+  readonly property string themesCatalogScript: Qt.resolvedUrl("scripts/python/themes_catalog.py").toString().replace(/^file:\/\//, "")
   property var installedThemes: []
+  property var allInstalledThemes: []
+  property var themeCatalog: []
+  property bool themeCatalogLoading: false
+  property string themeCatalogError: ""
+  property bool themeActionBusy: false
+  property string themeActionStatus: ""
   readonly property var installedThemeOptions: {
     var opts = [{ value: "", label: strings.t("backdrop.activeTheme"), description: root.themeName.length > 0 ? root.themeName : "" }];
     for (var i = 0; i < root.installedThemes.length; i++)
@@ -125,9 +133,91 @@ Panel {
             continue;
           var parts = line.split("\t");
           if (parts.length >= 2)
-            list.push({ value: parts[0], label: parts[1], description: parts.length >= 3 ? parts[2] : "" });
+            list.push({ value: parts[0], label: parts[1], description: parts.length >= 3 ? parts[2] : "", origin: parts.length >= 4 ? parts[3] : "system" });
         }
         root.installedThemes = list;
+      }
+    }
+  }
+
+  Process {
+    id: allThemesListProc
+    command: [root.themesScript, "list-all"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var lines = String(text || "").split("\n");
+        var list = [];
+        for (var i = 0; i < lines.length; i++) {
+          var line = lines[i].trim();
+          if (line.length === 0)
+            continue;
+          var parts = line.split("\t");
+          if (parts.length >= 2)
+            list.push({ value: parts[0], label: parts[1], description: parts.length >= 3 ? parts[2] : "", origin: parts.length >= 4 ? parts[3] : "system" });
+        }
+        root.allInstalledThemes = list;
+      }
+    }
+  }
+
+  Process {
+    id: themeCatalogProc
+    command: ["python3", root.themesCatalogScript]
+    stdout: StdioCollector {
+      id: themeCatalogStdout
+      waitForEnd: true
+    }
+    onExited: function (exitCode) {
+      root.themeCatalogLoading = false;
+      try {
+        var parsed = JSON.parse(String(themeCatalogStdout.text || "{}"));
+        if (parsed && parsed.ok && Array.isArray(parsed.themes)) {
+          root.themeCatalog = parsed.themes;
+          root.themeCatalogError = "";
+          return;
+        }
+        root.themeCatalogError = parsed && parsed.error ? String(parsed.error) : strings.t("themeManager.catalogError");
+      } catch (error) {
+        root.themeCatalogError = strings.t("themeManager.catalogError");
+      }
+    }
+  }
+
+  Process {
+    id: themeManageProc
+    property string actionKind: ""
+    property string targetName: ""
+    stderr: StdioCollector {
+      id: themeManageStderr
+      waitForEnd: true
+    }
+    stdout: StdioCollector {
+      id: themeManageStdout
+      waitForEnd: true
+    }
+    onExited: function (exitCode) {
+      root.themeActionBusy = false;
+      if (exitCode === 0) {
+        if (actionKind === "set")
+          root.themeActionStatus = strings.t("themeManager.statusApplied").arg(targetName);
+        else if (actionKind === "install")
+          root.themeActionStatus = strings.t("themeManager.statusInstalled").arg(targetName);
+        else if (actionKind === "remove")
+          root.themeActionStatus = strings.t("themeManager.statusRemoved").arg(targetName);
+        root.statusText = root.themeActionStatus;
+        if (actionKind === "remove" && root.backgroundTheme === targetName)
+          root.setValue("background.theme", "");
+        root.refreshAllThemes();
+        root.refreshThemeImages();
+        root.refreshThemeVideos();
+        root.refreshSelectedVideo();
+        if (!backgroundLinkProc.running)
+          backgroundLinkProc.running = true;
+      } else {
+        var err = String(themeManageStderr.text || themeManageStdout.text || "").trim();
+        root.themeActionStatus = err.length > 0 ? err.split("\n")[0] : strings.t("themeManager.actionFailed");
+        root.statusText = root.themeActionStatus;
       }
     }
   }
@@ -489,6 +579,78 @@ Panel {
       content.fileChooser.openFor(mode, title, currentPath, onPicked);
   }
 
+  function openThemeManager() {
+    var content = panel.loadedContent;
+    if (content && content.themeManager)
+      content.themeManager.openDialog();
+  }
+
+  function refreshAllThemes() {
+    if (!themesListProc.running)
+      themesListProc.running = true;
+    if (!allThemesListProc.running)
+      allThemesListProc.running = true;
+  }
+
+  function isThemeInstalled(slug) {
+    var s = String(slug || "").toLowerCase();
+    for (var i = 0; i < root.allInstalledThemes.length; i++) {
+      if (String(root.allInstalledThemes[i].value).toLowerCase() === s)
+        return true;
+    }
+    return false;
+  }
+
+  function fetchThemeCatalog() {
+    if (themeCatalogProc.running)
+      return;
+    root.themeCatalogLoading = true;
+    root.themeCatalogError = "";
+    themeCatalogProc.running = true;
+  }
+
+  function applySystemTheme(folder) {
+    if (root.themeActionBusy)
+      return;
+    var target = String(folder || "");
+    if (target.length === 0)
+      return;
+    root.themeActionBusy = true;
+    root.themeActionStatus = strings.t("themeManager.statusApplying").arg(target);
+    themeManageProc.actionKind = "set";
+    themeManageProc.targetName = target;
+    themeManageProc.command = [root.themeManageScript, "set", target];
+    themeManageProc.running = true;
+  }
+
+  function installSystemTheme(url, label) {
+    if (root.themeActionBusy)
+      return;
+    var repoUrl = String(url || "").trim();
+    if (repoUrl.length === 0)
+      return;
+    root.themeActionBusy = true;
+    root.themeActionStatus = strings.t("themeManager.statusInstalling").arg(String(label || repoUrl));
+    themeManageProc.actionKind = "install";
+    themeManageProc.targetName = String(label || repoUrl);
+    themeManageProc.command = [root.themeManageScript, "install", repoUrl];
+    themeManageProc.running = true;
+  }
+
+  function removeSystemTheme(folder) {
+    if (root.themeActionBusy)
+      return;
+    var target = String(folder || "");
+    if (target.length === 0)
+      return;
+    root.themeActionBusy = true;
+    root.themeActionStatus = strings.t("themeManager.statusRemoving").arg(target);
+    themeManageProc.actionKind = "remove";
+    themeManageProc.targetName = target;
+    themeManageProc.command = [root.themeManageScript, "remove", target];
+    themeManageProc.running = true;
+  }
+
   function refreshVendors() {
     if (!vendorListProc.running)
       vendorListProc.running = true;
@@ -717,8 +879,7 @@ Panel {
     root.reload();
     if (!backgroundLinkProc.running)
       backgroundLinkProc.running = true;
-    if (!themesListProc.running)
-      themesListProc.running = true;
+    root.refreshAllThemes();
     root.refreshThemeImages();
     root.refreshThemeVideos();
     root.refreshSelectedVideo();
@@ -839,10 +1000,11 @@ Panel {
       property alias panelFlick: flick
       property alias loginTabRef: loginTab
       property alias fileChooser: fileChooserDialog
+      property alias themeManager: themeManagerDialog
       property string activeTab: "backdrop"
       implicitHeight: column.implicitHeight
       anchors.fill: parent
-      blocked: fileChooserDialog.opened || backdropTab.inputFocused || loginTab.inputFocused || behaviorTab.inputFocused
+      blocked: fileChooserDialog.opened || themeManagerDialog.opened || backdropTab.inputFocused || loginTab.inputFocused || behaviorTab.inputFocused
       onCloseRequested: root.close()
       onTabRequested: function (direction) {
         root.switchPanel(direction);
@@ -1009,6 +1171,12 @@ Panel {
 
       FileChooserDialog {
         id: fileChooserDialog
+        strings: root.translations
+      }
+
+      ThemeManagerDialog {
+        id: themeManagerDialog
+        panelRoot: root
         strings: root.translations
       }
     }
