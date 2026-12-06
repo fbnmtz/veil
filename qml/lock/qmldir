@@ -1,0 +1,9 @@
+module lock
+LockConfig 1.0 LockConfig.qml
+LockView 1.0 LockView.qml
+Stats 1.0 Stats.qml
+UserBadge 1.0 UserBadge.qml
+ValueWidget 1.0 ValueWidget.qml
+VideoLayer 1.0 VideoLayer.qml
+WidgetHost 1.0 WidgetHost.qml
+Zone 1.0 Zone.qml

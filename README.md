@@ -1,22 +1,19 @@
 # Veil (lock screen)
 
-[Português](README.pt-BR.md)
-
 ![Veil (lock screen) — lock screen and settings panel](preview.png)
 
-Veil is a clone of the `omarchy.lock` plugin with a customizable lock screen: choose your theme background (image or intro/loop/file video), define exactly which widgets appear, and style the password input box. No pre-configured layout "models". The bar settings panel is part of the same plugin: enabling `veil` gives you both. Nothing here touches `/usr/share/omarchy`; authentication (PAM / fingerprint / `WlSessionLock`) stays exactly as upstream.
+Veil is a customizable lock screen and bar settings panel built from Omarchy's `omarchy.lock` plugin. Pick theme, video, or vendor backgrounds, manage Omarchy system themes, display a styled user badge, arrange up to sixteen widgets across nine zones, and customize the password input box. Authentication (PAM, fingerprint, and `WlSessionLock`) remains identical to upstream.
 
-
-- **Plugin ID:** `veil`
-- **Kinds:** `service` (lock) and `bar-widget` (settings panel)
-- **Config:** `~/.config/omarchy/lock.json` — the only file this plugin writes in your config; video posters are cached under `~/.cache/omarchy/lock-poster`
+- **Plugin ID:** `veil` (`2.6.0`)
+- **Kinds:** `service` (lock screen) and `bar-widget` (settings panel)
+- **Config:** `~/.config/omarchy/lock.json` — the only config file this plugin writes; video posters are cached under `~/.cache/omarchy/lock-poster`
 
 ## Requirements
 
 - Omarchy with the Quickshell-based Quattro shell and Hyprland.
-- `bash` and `python3`, plus the Omarchy helpers already on `PATH`: `omarchy`, `omarchy-shell`, `omarchy-weather-status`, `omarchy-system-stats` and `omarchy-system-wake`.
-- Optional: `curl` and network access for the Frankfurter currency widget and wttr.in weather; QtMultimedia for theme intro/loop videos. The remaining widgets read local sources (`/proc`, `df`, UPower).
-- No root and no sudo or pkexec is required; PAM, fingerprint setup and `WlSessionLock` are untouched. Nothing is installed outside this plugin folder, `lock.json`, and the poster cache in `~/.cache/omarchy/lock-poster`.
+- `bash`, `python3`, and standard Omarchy helpers on `PATH` (`omarchy`, `omarchy-shell`, `omarchy-weather-status`, `omarchy-system-stats`, `omarchy-system-wake`, `omarchy-theme-set`, `omarchy-theme-install`, `omarchy-theme-remove`).
+- Optional: `curl` and network access for Weather (`wttr.in`), Currency / Crypto (`api.frankfurter.dev`, `api.coinbase.com`, `api.kraken.com`), and the Omarchy Themes catalog (`https://omarchy.org/themes/`); `git` for installing community themes; `QtMultimedia` and `ffmpegthumbnailer` for theme intro/loop videos.
+- No root, `sudo`, or `pkexec` required.
 
 ## Install
 
@@ -32,37 +29,112 @@ omarchy-shell shell rescanPlugins
 omarchy plugin enable veil --section right
 ```
 
-Validate the folder at any time with `omarchy plugin validate ~/.config/omarchy/plugins/veil`. Because the manifest declares `omarchy.clonedFrom: "omarchy.lock"`, calls aimed at the stock lock are routed to Veil while it is enabled.
-
-## Files
-
-- `LockView.qml` — the lock UI (inherited from the original, with the new widgets)
-- `LockConfig.qml` — reads and watches `~/.config/omarchy/lock.json`
-- `Presets.js` — default widgets and deep-merge helpers
-- `Stats.qml`, `StatsModel.js`, `stats.sh` — single source for widget data
-- `ValueWidget.qml`, `WidgetHost.qml`, `Zone.qml` — widget rendering
-- `graphics/` — `Gauge`, `Bar`, `Pie`, `Sparkline`
-- `VideoLayer.qml`, `video-path.sh` — crisp theme image or intro/loop video
-- `Service.qml` — lock service (PAM/fingerprint, wallpaper, idle blank, shared stats); injects `config` and `stats` into both `LockView`s
-- `Panel.qml`, `Config.js`, `lockctl.py`, `i18n/` — bar widget that configures `lock.json`
-- `CREDITS.md` — credits for bundled assets
-
-## User configuration
-
-Edit:
+Validate the plugin folder at any time:
 
 ```bash
-nano ~/.config/omarchy/lock.json
+omarchy plugin validate ~/.config/omarchy/plugins/veil
 ```
 
-Changes apply **without restarting the shell**: `LockConfig.qml` uses `Quickshell.Io.FileView`. If the JSON is invalid, the defaults are used and a warning goes to the journal. Changes to the plugin's QML require `omarchy restart shell` (the plugin is `keepLoaded`).
+Because `manifest.json` declares `omarchy.clonedFrom: "omarchy.lock"`, lock calls route to Veil while enabled.
 
-Full example:
+## Structure
+
+- [`Service.qml`](Service.qml) — session lock / preview service and vendor background resolver
+- [`Panel.qml`](Panel.qml), `qml/panel/` — bar widget shell, 4 settings tabs, built-in FileChooser, and System Theme Manager
+- `qml/lock/`, `qml/graphics/` — lock screen UI (`LockView`, `UserBadge`, `VideoLayer`, `Stats`, `Zone`, widgets & charts)
+- `js/` — configuration defaults, presets, and state models
+- `scripts/python/` — `lockctl.py` (validated config writer), `vendors.py` (vendor discovery/resolver), `themes_catalog.py` (`omarchy.org/themes/` catalog parser)
+- `scripts/bash/` — helper scripts for system stats, themes, media paths, user profile, PAM/lock checks, and wake/blank actions
+- `vendors/` — external lock screen customization packages (includes [`vendors/dynamic-wallpaper/`](vendors/dynamic-wallpaper/README.md) and [`vendors/operating-systems/`](vendors/operating-systems/README.md))
+- `i18n/` — translation catalog (`en.json`, with `pt-BR.json` fallback)
+- [`CREDITS.md`](CREDITS.md) — licensing and attribution for bundled assets and vendored projects
+
+## Bar widget (`veil`)
+
+- **Left click:** opens the settings panel (`640×720`); **right click:** previews the lock screen.
+- **Header actions:** Preview lock, Reload JSON, Move icon between bar and tray drawer (`omarchy bar move veil tray|right`), and the top-right **Enable switch** (`enabled`: toggle Veil customizations on, or switch off to revert to stock Omarchy `omarchy.lock`).
+
+The panel is organized into **4 tabs**:
+
+- **Backdrop** (`backdrop`): choose **Theme** (select the active system theme or any installed theme, switch/install/remove system themes from `https://omarchy.org/themes/` via **Theme Manager**, pick **Image** or **Video** `intro`/`loop`, or browse custom files with the built-in **FileChooser**) or **Vendor** (external projects under `vendors/`), plus **Blur**, **Dim**, and **Scrim**. Switching from **Vendor** back to **Theme** resets `password` and `user` customizations to their defaults so they can be customized cleanly afterward.
+- **Login** (`login`): shared live centerpiece preview (`UserBadge` + password box), **Password** (style, size, radius, border, padding, font scale, color swatches) and **User** (enable, photo/name toggles, layout, avatar shape/size, identity source, photo FileChooser, colors). For full OS-inspired login themes, see **Backdrop → Vendors → Operating Systems**.
+- **Widgets** (`widgets`): live widget preview + interactive 3×3 quadrant mini-map; click any quadrant to inspect its widget icons or press **+** to add widgets (including multiple instances of the same widget type, such as different weather cities, currency/crypto pairs, or UTC timezones), then click any widget icon to configure its visual style (`text`, `card`, `gauge`, `pie`, `bar`, `bars`, `sparkline`), display format, label, zone/order, pixel/hero size, and preset/custom hex color.
+- **Behavior** (`behavior`): **Motion & Effects** (animations, clock glint, fade duration) and **Screen Blanking** (`30 s`, `1 min`, `3 min`, `5 min`, or custom seconds).
+
+### IPC commands
+
+```bash
+omarchy-shell veil status
+omarchy-shell veil location
+omarchy-shell veil tab
+omarchy-shell veil setTab backdrop   # backdrop | login | widgets | behavior (legacy aliases supported)
+omarchy-shell veil setBool animations.enabled false
+omarchy-shell veil setInt display.blankAfterSeconds 300
+omarchy-shell veil setValue animations.fade '240'
+omarchy-shell veil preview
+```
+
+## Default Omarchy themes
+
+In **Backdrop → Theme**, Veil can use the active system theme or pull wallpapers and videos independently from any installed theme under `/usr/share/omarchy/themes/` or `~/.config/omarchy/themes/`. **Theme Manager** also lets you switch the active desktop theme or install/remove community themes from `https://omarchy.org/themes/`.
+
+![Omarchy default themes — main backgrounds of the 24 packaged themes](screenshots/omarchy-default-themes.jpg)
+
+`anduril-bluechip` (hardware-gated in `omarchy-theme-list`) · `catppuccin` · `catppuccin-latte` · `ethereal` · `everforest` · `flexoki-light` · `gruvbox` · `hackerman` · `jade-horse` · `kanagawa` · `last-horizon` · `lumon` · `lupine` · `matte-black` · `miasma` · `nord` · `retro-82` · `ristretto` · `rose-pine` · `solitude` · `starship` · `tokyo-night` · `vantablack` · `white`
+
+## Vendors (`vendor`)
+
+External customization projects live under `vendors/` and are enabled from **Backdrop → Vendor** (or `"vendor"` in `~/.config/omarchy/lock.json`):
+
+```json
+"vendor": {
+  "enabled": true,
+  "id": "dynamic-wallpaper",
+  "style": "firewatch",
+  "hourMode": "auto",
+  "manualHour": 12,
+  "loopInterval": 0.5
+}
+```
+
+### Bundled vendor: `dynamic-wallpaper`
+
+- **Source:** [adi1090x/dynamic-wallpaper](https://github.com/adi1090x/dynamic-wallpaper) (`@adi1090x`)
+- **Documentation:** [`vendors/dynamic-wallpaper/README.md`](vendors/dynamic-wallpaper/README.md)
+- **License:** GPL-3.0 ([`vendors/dynamic-wallpaper/LICENSE`](vendors/dynamic-wallpaper/LICENSE))
+
+Includes **25 time-of-day packs**, each with 24 hourly images (`0`–`23`). In `hourMode: "auto"`, the background updates automatically to match the local hour while locked or previewing; `hourMode: "manual"` pins `manualHour` (`0`–`23`); `hourMode: "loop"` cycles smoothly through the style's unique images every `loopInterval` seconds (`0.1`–`60.0`, default `0.5` s) for a GIF-like animated backdrop.
+
+![Dynamic Wallpaper 24-hour cycle (firewatch)](screenshots/vendor-dynamic-wallpaper-cycle.jpg)
+
+#### All 25 `dynamic-wallpaper` templates
+
+![Dynamic Wallpaper — 25 included styles](screenshots/vendor-dynamic-wallpaper.jpg)
+
+`aurora` · `beach` · `bitday` · `chihuahuan` · `cliffs` · `colony` · `desert` · `earth` · `exodus` · `factory` · `firewatch` · `forest` · `gradient` · `home` · `island` · `lake` · `lakeside` · `market` · `mojave` · `moon` · `mountains` · `room` · `sahara` · `street` · `tokyo`
+
+### Bundled vendor: `operating-systems`
+
+- **Documentation:** [`vendors/operating-systems/README.md`](vendors/operating-systems/README.md)
+
+Includes **12 complete OS login & lock screen replicas**, each shipping a `1920×1080` wallpaper, coordinated font family & weights, password box, user badge layout (while preserving your custom photo/name), and widget placement:
+
+`win11` · `win10` · `win7` · `win98` · `macos` · `gnome` · `kde` · `cinnamon` · `unity` · `xfce` · `deepin` · `omarchy`
+
+### Adding custom vendors (`vendor.json`)
+
+Drop a folder `vendors/<vendor-id>/` containing a `vendor.json` (`schemaVersion: 1`) and click **Refresh** in **Backdrop → Vendor**. Each style can supply a `background` (`static` file or `hourly` directory) plus optional `widgets`, `password`, `user`, and `appearance` (including `fontFamily`) presets applied atomically via `scripts/python/lockctl.py apply-vendor <vendor-id> <style-id>`.
+
+## User configuration (`~/.config/omarchy/lock.json`)
+
+Changes to `lock.json` hot-reload without restarting the shell. All writes from the UI go through `scripts/python/lockctl.py` for validation.
 
 ```json
 {
+  "enabled": true,
   "background": {
     "source": "theme",
+    "theme": "",
     "imagePath": "",
     "videoKind": "intro",
     "videoIndex": 0,
@@ -85,232 +157,97 @@ Full example:
     "placeholderColor": "",
     "fontScale": 1.0
   },
+  "user": {
+    "enabled": false,
+    "showAvatar": true,
+    "showName": true,
+    "nameMode": "auto",
+    "customName": "",
+    "avatarPath": "",
+    "layout": "above",
+    "avatarShape": "circle",
+    "avatarSize": 88,
+    "borderWidth": 2,
+    "borderColor": "",
+    "background": "",
+    "textColor": "",
+    "fontScale": 1.0,
+    "spacing": 16
+  },
   "animations": { "enabled": true, "glint": true, "fade": 220 },
   "clock": { "seconds": false },
-  "display": { "blankAfterSeconds": 180 },
-  "currency": { "from": "USD", "to": "BRL" }
+  "display": { "blankAfterSeconds": 180, "blankCustom": false },
+  "currency": { "from": "USD", "to": "BRL" },
+  "vendor": {
+    "enabled": false,
+    "id": "dynamic-wallpaper",
+    "style": "firewatch",
+    "hourMode": "auto",
+    "manualHour": 12,
+    "loopInterval": 0.5
+  }
 }
 ```
 
-If `widgets` is absent, a default set (clock, date, weather) is used. To customize it, add a `widgets` array (example below).
+### Widgets & Zones
 
-## Bar widget (`veil`)
-
-Besides editing the JSON by hand, the plugin ships a bar widget with the same look as Omarchy's panels (lock glyph, `PanelHero`, chips, switches and sliders). It lives alongside the lock in `~/.config/omarchy/plugins/veil/` and always writes to the same `~/.config/omarchy/lock.json` — no parallel file, no shell restart. `manifest.json` declares both `service` and `bar-widget`, so enabling the plugin gives you both.
-
-- **Left click:** opens the panel; **right click:** previews the lock.
-- The tabs sit at the top of the panel, just below the header, and the window was reduced to `560×700`. The header shows **Current theme · NAME** before the controls.
-
-- **Type** (`type`): choose the background — **theme image** (optionally pick a specific image from the active theme's `backgrounds/`, or **Current theme image**) or **video** (`intro` / `loop` / `file`, intro index and absolute path). No pre-configured layout models.
-- **Widgets** (`widgets`): choose which of the sixteen widgets appear and where each one sits. The **Reset to default widgets** button clears the customization and restores the default set.
-- **Appearance:** animations, glint, scrim, seconds on the clock, transition (ms) and dim.
-- **Password** (`password`): style and customize the password input box.
-- **Display:** buttons for `30 s`, `1 min`, `3 min` and `5 min` to blank the screen after locking; check **Custom time** to type any value in seconds (`0` = never).
-- Action controls (preview, hide preview, reload JSON and bar/tray) live in the panel header; there is no **Actions** tab anymore.
-
-Switching tabs scrolls back to the top, so each group appears in full without a long scroll.
-
-The **Hide/Show** button in the header moves the widget between the bar and the system tray drawer (`tray`). The same can be done from the command line:
-
-```bash
-omarchy bar move veil tray   # hide from the bar, keep it in the tray drawer
-omarchy bar move veil right  # show it on the bar again
-```
-
-The panel also responds over IPC, which is handy in scripts:
-
-```bash
-omarchy-shell veil status
-omarchy-shell veil location
-omarchy-shell veil tab
-omarchy-shell veil setTab type       # type | widgets | appearance | display | password
-omarchy-shell veil setBool animations.enabled false
-omarchy-shell veil setInt display.blankAfterSeconds 300
-omarchy-shell veil setValue animations.fade '240'
-omarchy-shell veil preview
-```
-
-All writes go through `lockctl.py`, which validates key and type before touching the file; invalid values never reach it. The `i18n/en.json` and `i18n/pt-BR.json` catalogs follow the shell's language.
-
-## Zones (`zone`)
-
-`top-left`, `top-center`, `top-right`, `left`, `right`, `bottom-left`, `bottom-center`, `bottom-right` and `belly`.
-
-`order` controls the order within a zone. `size: "hero"` makes the clock really large.
-
-## Widgets (`type`)
+- **Zones:** `top-left`, `top-center`, `top-right`, `left`, `right`, `bottom-left`, `bottom-center`, `bottom-right`, `belly`.
+- **Styles:** `text` (default), `card`, `gauge`, `pie`, `bar`, `bars`, `sparkline` (charts/gauges apply to metric and history widgets and fall back cleanly to `card` on text-only widgets).
 
 | `type` | Data | Default | Note |
 |---|---|---|---|
-| `clock` | local time | yes | `clock.seconds` enables seconds |
-| `date` | short date (pt-BR) | yes | — |
-| `weather` | `omarchy-weather-status` | yes | wttr.in, 10 min, keeps the last value on failure |
-| `cpu` | `omarchy-system-stats --bar-widget` | default | `/proc/stat` delta, 2 s |
-| `memory` | same command | default | 2 s |
-| `disk` | `df -P /` | default | 2 s |
-| `battery` | UPower | when present | hides itself on desktops without a battery |
-| `currency` | Frankfurter API | default | 1 h, `currency.from/to`, keeps the last value |
-| `notifications` | `omarchy-shell -q notifications count` | off | **count only**; never titles or content |
-| `uptime` | `/proc/uptime` | off | `up 1h 13m` |
-| `ip` | `ip route get 1.1.1.1` | off | shows the local IP — use at your own discretion |
-| `hostname` | `hostname -s` | off | short machine name |
+| `clock` | Local time | on | `clock.seconds` enables seconds |
+| `date` | Short date (`pt-BR`) | on | — |
+| `weather` | `omarchy-weather-status` | on | Cached on failure |
+| `cpu` | `omarchy-system-stats --bar-widget` | off | `/proc/stat` delta, 2 s |
+| `memory` | `omarchy-system-stats --bar-widget` | off | 2 s |
+| `disk` | `df -P /` | off | 2 s |
+| `battery` | UPower | off | Hidden when no battery is present |
+| `currency` | Frankfurter / Coinbase / Kraken | off | Fiat & crypto via `currency.from` / `currency.to` (e.g. `USD`/`BRL`, `BTC`/`USD`) |
+| `notifications` | `omarchy-shell -q notifications count` | off | Count only; never notification bodies |
+| `uptime` | `/proc/uptime` | off | — |
+| `ip` | `ip route get 1.1.1.1` | off | Local source IP |
+| `hostname` | `hostname -s` | off | — |
 | `load` | `/proc/loadavg` | off | 1-minute load average |
-| `diskFree` | `df -PB1 /` | off | free space on the root partition |
-| `memoryUsed` | `/proc/meminfo` | off | used/total in GiB |
-| `network` | `/proc/net/dev` | off | download and upload rates per second |
+| `diskFree` | `df -PB1 /` | off | Root partition free space |
+| `memoryUsed` | `/proc/meminfo` | off | Used / total GiB |
+| `network` | `/proc/net/dev` | off | Down / up rate per second |
 
-Nothing about notifications is shown by default. Even when enabled, the widget shows only the card count; 2FA/message bodies are never read. The five new widgets are optional too: they are not in the default set and only appear if you turn them on in the Widgets tab.
+When `widgets` is omitted from `lock.json`, the default set (`clock`, `date`, `weather`) is used.
 
-### Customizing with the Widgets tab
+### Background & Video
 
-The **Widgets** tab lets you build your own layout without editing JSON by hand. Each of the sixteen types above takes **a single compact row**, with a switch (visible or not), a position selector, font size and color. `fontPx: 0` keeps the automatic size; the **Automatic** color uses the default white. Changes are written to `~/.config/omarchy/lock.json` as an explicit array:
+- `background.theme`: `""` uses the active system theme; set a theme folder slug (e.g. `"tokyo-night"`, `"catppuccin"`) to use another installed theme's wallpapers or videos independently of the desktop theme.
+- `background.source`: `"theme"` (still image) or `"video"` (muted looping video inside the lock surface via `QtMultimedia`).
+- `background.videoKind`: `"intro"` (`backgrounds/intros/`), `"loop"` (`backgrounds/loops/`), or `"file"` (custom `videoPath`).
+- Respects `omarchy toggle animations` (`Style.reduceMotion`), falling back to the static poster when motion is reduced.
 
-```json
-"widgets": [
-  { "id": "clock", "type": "clock", "zone": "top-right", "style": "text", "order": 0, "enabled": true, "fontPx": 90, "color": "#ea1821" },
-  { "id": "date", "type": "date", "zone": "top-right", "style": "text", "order": 1, "enabled": false },
-  { "id": "host", "type": "hostname", "zone": "top-left", "style": "text", "order": 0, "enabled": true, "fontPx": 20 }
-]
-```
+### Password input (`password`)
 
-When `widgets` exists, it defines the layout; when absent, the default set (clock, date, weather) is used. The **Reset to default widgets** button removes the key and restores the default set. `lockctl.py` validates types, zones, styles, order, colors and font size before writing, and accepts `null` for that reset.
+- `style`: `outline` (default), `filled`, `underline`, `minimal`, `pill`, `glass` in **Login → Password** (OS-specific styles applied by the `operating-systems` vendor remain supported in `lock.json`).
+- `width` `200`–`1200`, `height` `32`–`200`, `radius` `-1` (theme) or `0`–`200` (`pill` uses `height / 2`), `borderWidth` `-1` (style default) or `0`–`12`, `padding` `0`–`60`, `fontScale` `0.5`–`2.0`.
+- Colors (`background`, `borderColor`, `textColor`, `placeholderColor`): `""` follows the theme; accepts `#RGB`, `#RRGGBB`, or `#AARRGGBB`.
 
-## Styles (`style`)
+### User profile (`user`)
 
-- `text` — no frame, plain text (default)
-- `card` — card with a translucent background
-- `gauge` — percentage ring (CPU, memory, disk, battery)
-- `pie` — percentage pie
-- `bar` — horizontal percentage bar
-- `sparkline` — recent CPU history
+- `nameMode`: `"auto"` (OS GECOS full name, falling back to `$USER`), `"username"`, or `"custom"` (`customName`).
+- `avatarPath`: `""` probes `~/.face`, `~/.face.icon`, and `/var/lib/AccountsService/icons/$USER`, falling back to a monogram badge; or pick any image via the FileChooser.
+- `layout`: `"above"` (stacked), `"card"`, or `"compact"` (horizontal pill) in **Login → User** (OS-specific layouts applied by the `operating-systems` vendor remain supported in `lock.json`).
+- `avatarShape`: `"circle"`, `"rounded"`, or `"square"`.
+- `avatarSize` `24`–`180`, `borderWidth` `0`–`8`, `fontScale` `0.6`–`2.0`, `spacing` `4`–`64`.
 
-A widget can also have `"color": "#RRGGBB"` to use its own color for text and graphics. Without the field everything uses the default widget color.
+### Screen-off timeout (`display`)
 
-Example of an explicit `widgets` array:
-
-```json
-"widgets": [
-  { "id": "clock", "type": "clock", "zone": "top-left", "style": "text", "order": 0, "size": "hero" },
-  { "id": "date", "type": "date", "zone": "top-left", "style": "text", "order": 1 },
-  { "id": "memory", "type": "memory", "zone": "top-right", "style": "pie", "order": 0 },
-  { "id": "uptime", "type": "uptime", "zone": "bottom-left", "style": "text", "order": 0 },
-  { "id": "tray", "type": "notifications", "zone": "bottom-right", "style": "card", "order": 0 }
-]
-```
-
-The `id` only has to be unique; `type`, `zone`, `style` and `order` are what matter.
-
-## Background
-
-### Theme image (default)
-
-```json
-"background": { "source": "theme", "imagePath": "", "blur": 0, "dim": 0.35, "scrim": true }
-```
-
-The image is the active theme's current background, in focus. `imagePath` can point to a specific image file on the lock screen (absolute path); empty uses the active theme background. `blur` between `0` and `1` brings back a soft blur; `dim` controls the darkening at the bottom, where the widgets live.
-
-### Theme intro/loop video
-
-```json
-"background": {
-  "source": "video",
-  "videoKind": "intro",
-  "videoIndex": 0,
-  "videoPath": "",
-  "animation": "none"
-}
-```
-
-- `videoKind: "intro"` picks `backgrounds/intros/` from the active theme.
-- `videoKind: "loop"` picks `backgrounds/loops/` (if the theme has any).
-- `videoKind: "file"` uses `videoPath` with an absolute path — **no `~`**, QML does not expand tildes.
-- `videoIndex` picks which file, in alphabetical order (starts at `0`).
-
-The video plays **inside the lock surface**, muted and looping, via `QtMultimedia`. Transparency to see the desktop underneath is not reliable: the session-lock spec requires opacity, so the plugin plays the video itself. If the video fails, the theme's static image stays in place.
-
-When `omarchy toggle animations` is off (`Style.reduceMotion`), the video stops and the static poster comes back — the same policy as OWE for loops.
-
-## Password input (`password`)
-
-Customize the lock-screen password box. Selectable **style**:
-
-- `outline` (default) — bordered box
-- `filled` — solid filled box
-- `underline` — no box, bottom border
-- `minimal` — no border, no fill
-- `pill` — fully rounded
-- `glass` — translucent fill
-
-Customization (also in the panel's **Password** tab; written by `lockctl.py`):
-
-```json
-"password": {
-  "style": "pill",
-  "width": 420,
-  "height": 80,
-  "radius": -1,
-  "borderWidth": 2,
-  "padding": 24,
-  "background": "#112233",
-  "borderColor": "#aabbcc",
-  "textColor": "#ffffff",
-  "placeholderColor": "#888888",
-  "fontScale": 1.2
-}
-```
-
-- `width` 200–1200 (default 381); `height` 32–200 (default 67).
-- `radius` -1 = follow theme `Style.cornerRadius`; `pill` uses `height/2`; 0–200.
-- `borderWidth` -1 = style default; 0–12.
-- `padding` 0–60 (default 18).
-- `background` / `borderColor` / `textColor` / `placeholderColor`: `""` = theme; `#RGB`, `#RRGGBB`, `#AARRGGBB`.
-- `fontScale` 0.5–2.0 (default 1.0).
-- Error state still uses `lock.border-error` unless `borderColor` is set; fingerprint theming and PAM/`WlSessionLock` are untouched.
-
-## Animation
-
-- `animations.enabled: false` turns off glint and fade.
-- `animations.glint: false` turns off just the light band.
-- `animations.fade` is the widgets' fade duration in ms (default `220`).
-- `background.animation: "glint"` enables the band; `"none"` disables it.
-
-All go through `Style.duration()`, so they respect `omarchy toggle animations`.
-
-## Screen-off timeout
-
-By default, the lock blanks the **display and keyboard backlight** after **180 s (3 min)** without any input. This is configurable:
-
-```json
-"display": {
-  "blankAfterSeconds": 180
-}
-```
-
-- Value in **seconds**; any integer >= 0.
-- `0` disables blanking: the screen stays on while the lock is active (useful for watching an intro/loop video).
-- Invalid or negative values fall back to `180`.
-- The change applies immediately, even while the session is locked (`lock.json` is watched).
-- This does **not suspend the system**, it only blanks the screen. Any input calls `omarchy-system-wake`, turns the display back on and rearms the timer.
-- After a `resume`, the timer is shorter (at most 15 s) and never longer than the chosen time — same behavior as the original plugin, adjusted to your value.
-
-The original `omarchy.lock` hardcoded this delay to **5 s** and offered no setting. Here it is a `lock.json` option.
-
-> This timer only runs **after the lock appears**. The time to reach the lock (screensaver / locking the session) belongs to Omarchy's system config in `~/.config/omarchy/shell.json`:
->
-> ```json
-> "idle": { "screensaver": 150, "lock": 300 }
-> ```
->
-> 150 s to the screensaver and 300 s to lock, before the plugin's timer starts.
+- `blankAfterSeconds`: idle seconds after locking before blanking display and keyboard backlight (default `180`; `0` keeps the screen on). Applies immediately, even while locked.
+- System idle timeouts before locking belong in `~/.config/omarchy/shell.json` (`"idle": { "screensaver": 150, "lock": 300 }`).
 
 ## Test / preview
 
 ```bash
 omarchy shell lock preview          # preview without locking the session
 omarchy shell lock hidePreview
-omarchy shell lock status           # shows configPath
-omarchy restart shell               # only after editing the plugin's QML
+omarchy shell lock status           # show lock state and configPath
+omarchy restart shell               # reload after editing plugin QML
 ```
 
 ## Remove
@@ -319,10 +256,8 @@ omarchy restart shell               # only after editing the plugin's QML
 omarchy plugin remove veil --yes
 ```
 
-This disables the plugin, removes the checkout and restores the stock `omarchy.lock` because of `omarchy.clonedFrom`. Your `~/.config/omarchy/lock.json` is left in place; delete it yourself if you want to return to the original defaults.
+Removes Veil and restores stock `omarchy.lock`. Your `~/.config/omarchy/lock.json` is left untouched.
 
 ## Origin & license
 
-Veil's own code is MIT licensed — see [`LICENSE`](LICENSE). It is derived from Omarchy's `omarchy.lock` (MIT, © David Heinemeier Hansson); the upstream notice is preserved in `LICENSE`.
-
-Some bundled images have additional provenance, documented in [`CREDITS.md`](CREDITS.md).
+Veil's own code is MIT licensed — see [`LICENSE`](LICENSE). Derived from Omarchy's `omarchy.lock` (MIT, © David Heinemeier Hansson). Provenance and licenses for bundled assets and vendored projects are documented in [`CREDITS.md`](CREDITS.md).

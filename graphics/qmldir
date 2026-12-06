@@ -1,5 +1,0 @@
-module graphics
-Gauge 1.0 Gauge.qml
-Bar 1.0 Bar.qml
-Pie 1.0 Pie.qml
-Sparkline 1.0 Sparkline.qml

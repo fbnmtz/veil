@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "veil",
   "name": "Veil (lock screen)",
-  "version": "2.0.1",
+  "version": "2.6.0",
   "author": "fbnmtz",
   "license": "MIT",
-  "description": "Veil — a customizable lock screen: pick the theme background (image or intro/loop/file video), choose your widgets, and style the password input.",
+  "description": "Veil — a customizable lock screen: theme/video/vendor backgrounds, user badge, custom widgets, and styled password input.",
   "omarchy": {
     "capabilities": [
       "authentication"

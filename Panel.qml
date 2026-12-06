@@ -5,9 +5,10 @@ import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
-import "Config.js" as Config
-import "Presets.js" as Presets
-import "Widgets.js" as Widgets
+import "js/Config.js" as Config
+import "js/Presets.js" as Presets
+import "js/Widgets.js" as Widgets
+import "qml/panel"
 
 // Bar widget for ~/.config/omarchy/lock.json. The button is always available
 // (or tucked into the tray drawer, if the user moves it there); the panel is a
@@ -49,6 +50,7 @@ Panel {
     id: strings
     directory: Qt.resolvedUrl("i18n")
   }
+  readonly property alias translations: strings
 
   readonly property string configPath: {
     var base = Quickshell.env("XDG_CONFIG_HOME");
@@ -56,11 +58,15 @@ Panel {
       base = Quickshell.env("HOME") + "/.config";
     return base + "/omarchy/lock.json";
   }
-  readonly property string lockctlPath: Qt.resolvedUrl("lockctl.py").toString().replace(/^file:\/\//, "")
+  readonly property string lockctlPath: Qt.resolvedUrl("scripts/python/lockctl.py").toString().replace(/^file:\/\//, "")
+  readonly property string vendorsScript: Qt.resolvedUrl("scripts/python/vendors.py").toString().replace(/^file:\/\//, "")
+  readonly property string userInfoScript: Qt.resolvedUrl("scripts/bash/user-info.sh").toString().replace(/^file:\/\//, "")
 
   property var cfg: Config.defaults()
   property string statusText: ""
   property string lastKey: ""
+  property string lastAction: ""
+  property string lastStatusArg: ""
   property bool writing: false
   property var pendingWrites: []
 
@@ -75,22 +81,31 @@ Panel {
     onFileChanged: configFileWatcher.reload()
   }
 
+  readonly property bool veilEnabled: root.cfg.enabled !== false
   readonly property string backgroundSource: String(root.setting("background", "source", "theme"))
+  readonly property string backgroundTheme: String(root.setting("background", "theme", ""))
   readonly property string videoKind: String(root.setting("background", "videoKind", "intro"))
   readonly property int videoIndex: Number(root.setting("background", "videoIndex", 0))
   readonly property string videoPath: String(root.setting("background", "videoPath", ""))
-  readonly property string videoScript: Qt.resolvedUrl("video-path.sh").toString().replace(/^file:\/\//, "")
+  readonly property string videoScript: Qt.resolvedUrl("scripts/bash/video-path.sh").toString().replace(/^file:\/\//, "")
   property string selectedVideoName: ""
+  property bool selectedVideoQueued: false
 
   Process {
     id: selectedVideoProc
-    command: [root.videoScript, root.videoKind, String(root.videoIndex), root.videoPath]
     stdout: StdioCollector {
+      id: selectedVideoStdout
       waitForEnd: true
-      onStreamFinished: {
-        var path = String(text || "").trim();
+    }
+    onExited: function (exitCode) {
+      if (exitCode === 0) {
+        var path = String(selectedVideoStdout.text || "").trim();
         var parts = path.split("/");
         root.selectedVideoName = parts.length > 0 ? parts[parts.length - 1] : "";
+      }
+      if (root.selectedVideoQueued) {
+        root.selectedVideoQueued = false;
+        root.refreshSelectedVideo();
       }
     }
   }
@@ -104,45 +119,191 @@ Panel {
   readonly property real blur: Number(root.setting("background", "blur", 0))
 
   readonly property string themeBackgroundsDir: root.stateHome + "/omarchy/current/theme/backgrounds"
+  readonly property string themesScript: Qt.resolvedUrl("scripts/bash/themes.sh").toString().replace(/^file:\/\//, "")
+  readonly property string themeManageScript: Qt.resolvedUrl("scripts/bash/theme-manage.sh").toString().replace(/^file:\/\//, "")
+  readonly property string themesCatalogScript: Qt.resolvedUrl("scripts/python/themes_catalog.py").toString().replace(/^file:\/\//, "")
+  property var installedThemes: []
+  property var allInstalledThemes: []
+  property var themeCatalog: []
+  property bool themeCatalogLoading: false
+  property string themeCatalogError: ""
+  property bool themeActionBusy: false
+  property string themeActionStatus: ""
+  readonly property var installedThemeOptions: {
+    var opts = [{ value: "", label: strings.t("backdrop.activeTheme"), description: root.themeName.length > 0 ? root.themeName : "" }];
+    for (var i = 0; i < root.installedThemes.length; i++)
+      opts.push(root.installedThemes[i]);
+    return opts;
+  }
+  readonly property string effectiveThemeFolder: root.backgroundTheme.length > 0 ? root.backgroundTheme : root.inferThemeFolderFromPath(root.backgroundImagePath)
+  property bool themeImagesQueued: false
+  property bool themeVideosQueued: false
+  property bool autoPickFirstThemeImage: false
   property var themeImageOptions: []
-  property var introVideoOptions: []
+  property var themeVideoOptions: []
 
   Process {
-    id: themeImagesProc
-    command: ["bash", "-c", "find \"$1\" -maxdepth 1 -type f \\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \\) -printf '%f\\n' 2>/dev/null | sort", "bash", root.themeBackgroundsDir]
+    id: themesListProc
+    command: [root.themesScript, "list"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
         var lines = String(text || "").split("\n");
-        var opts = [{ value: "", label: strings.t("background.currentImage") }];
+        var list = [];
         for (var i = 0; i < lines.length; i++) {
-          var name = lines[i].trim();
-          if (name.length === 0)
+          var line = lines[i].trim();
+          if (line.length === 0)
             continue;
-          opts.push({ value: root.themeBackgroundsDir + "/" + name, label: name });
+          var parts = line.split("\t");
+          if (parts.length >= 2)
+            list.push({ value: parts[0], label: parts[1], description: parts.length >= 3 ? parts[2] : "", origin: parts.length >= 4 ? parts[3] : "system" });
         }
-        root.themeImageOptions = opts;
+        root.installedThemes = list;
       }
     }
   }
 
   Process {
-    id: introVideosProc
-    // Keep this file set in sync with video-path.sh so `value` (index) matches
-    // the Nth file `video-path.sh` would pick.
-    command: ["bash", "-c", "find \"$1/intros\" -maxdepth 1 -type f \\( -iname '*.mp4' -o -iname '*.m4v' -o -iname '*.mov' -o -iname '*.webm' -o -iname '*.mkv' -o -iname '*.avi' \\) -printf '%f\\n' 2>/dev/null | sort", "bash", root.themeBackgroundsDir]
+    id: allThemesListProc
+    command: [root.themesScript, "list-all"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
         var lines = String(text || "").split("\n");
+        var list = [];
+        for (var i = 0; i < lines.length; i++) {
+          var line = lines[i].trim();
+          if (line.length === 0)
+            continue;
+          var parts = line.split("\t");
+          if (parts.length >= 2)
+            list.push({ value: parts[0], label: parts[1], description: parts.length >= 3 ? parts[2] : "", origin: parts.length >= 4 ? parts[3] : "system" });
+        }
+        root.allInstalledThemes = list;
+      }
+    }
+  }
+
+  Process {
+    id: themeCatalogProc
+    command: ["python3", root.themesCatalogScript]
+    stdout: StdioCollector {
+      id: themeCatalogStdout
+      waitForEnd: true
+    }
+    onExited: function (exitCode) {
+      root.themeCatalogLoading = false;
+      try {
+        var parsed = JSON.parse(String(themeCatalogStdout.text || "{}"));
+        if (parsed && parsed.ok && Array.isArray(parsed.themes)) {
+          root.themeCatalog = parsed.themes;
+          root.themeCatalogError = "";
+          return;
+        }
+        root.themeCatalogError = parsed && parsed.error ? String(parsed.error) : strings.t("themeManager.catalogError");
+      } catch (error) {
+        root.themeCatalogError = strings.t("themeManager.catalogError");
+      }
+    }
+  }
+
+  Process {
+    id: themeManageProc
+    property string actionKind: ""
+    property string targetName: ""
+    stderr: StdioCollector {
+      id: themeManageStderr
+      waitForEnd: true
+    }
+    stdout: StdioCollector {
+      id: themeManageStdout
+      waitForEnd: true
+    }
+    onExited: function (exitCode) {
+      root.themeActionBusy = false;
+      if (exitCode === 0) {
+        if (actionKind === "set")
+          root.themeActionStatus = strings.t("themeManager.statusApplied").arg(targetName);
+        else if (actionKind === "install")
+          root.themeActionStatus = strings.t("themeManager.statusInstalled").arg(targetName);
+        else if (actionKind === "remove")
+          root.themeActionStatus = strings.t("themeManager.statusRemoved").arg(targetName);
+        root.statusText = root.themeActionStatus;
+        if (actionKind === "remove" && root.backgroundTheme === targetName)
+          root.setValue("background.theme", "");
+        root.refreshAllThemes();
+        root.refreshThemeImages();
+        root.refreshThemeVideos();
+        root.refreshSelectedVideo();
+        if (!backgroundLinkProc.running)
+          backgroundLinkProc.running = true;
+      } else {
+        var err = String(themeManageStderr.text || themeManageStdout.text || "").trim();
+        root.themeActionStatus = err.length > 0 ? err.split("\n")[0] : strings.t("themeManager.actionFailed");
+        root.statusText = root.themeActionStatus;
+      }
+    }
+  }
+
+  Process {
+    id: themeImagesProc
+    stdout: StdioCollector {
+      id: themeImagesStdout
+      waitForEnd: true
+    }
+    onExited: function (exitCode) {
+      if (exitCode === 0) {
+        var lines = String(themeImagesStdout.text || "").split("\n");
+        var opts = [];
+        if (root.effectiveThemeFolder === "" || themeImagesProc.command[2] === "")
+          opts.push({ value: "", label: strings.t("background.currentImage") });
+        for (var i = 0; i < lines.length; i++) {
+          var line = lines[i].trim();
+          if (line.length === 0)
+            continue;
+          var parts = line.split("\t");
+          if (parts.length >= 2)
+            opts.push({ value: parts[0], label: parts[1] });
+        }
+        root.themeImageOptions = opts;
+        if (root.autoPickFirstThemeImage) {
+          root.autoPickFirstThemeImage = false;
+          if (opts.length > 0 && opts[0].value !== root.backgroundImagePath)
+            root.setValue("background.imagePath", opts[0].value);
+        }
+      }
+      if (root.themeImagesQueued) {
+        root.themeImagesQueued = false;
+        root.refreshThemeImages();
+      }
+    }
+  }
+
+  Process {
+    id: themeVideosProc
+    stdout: StdioCollector {
+      id: themeVideosStdout
+      waitForEnd: true
+    }
+    onExited: function (exitCode) {
+      if (exitCode === 0) {
+        var lines = String(themeVideosStdout.text || "").split("\n");
         var opts = [];
         for (var i = 0; i < lines.length; i++) {
-          var name = lines[i].trim();
-          if (name.length === 0)
+          var line = lines[i].trim();
+          if (line.length === 0)
             continue;
-          opts.push({ value: String(opts.length), label: name });
+          var parts = line.split("\t");
+          if (parts.length >= 2)
+            opts.push({ value: parts[0], label: parts[1] });
         }
-        root.introVideoOptions = opts;
+        root.themeVideoOptions = opts;
+        if (root.videoKind !== "file" && opts.length > 0 && root.videoIndex >= opts.length)
+          root.setValue("background.videoIndex", 0);
+      }
+      if (root.themeVideosQueued) {
+        root.themeVideosQueued = false;
+        root.refreshThemeVideos();
       }
     }
   }
@@ -203,6 +364,40 @@ Panel {
   readonly property int fade: Number(root.setting("animations", "fade", 220))
   readonly property int blankSeconds: Number(root.setting("display", "blankAfterSeconds", 180))
   readonly property bool blankCustom: root.setting("display", "blankCustom", [30, 60, 180, 300].indexOf(root.blankSeconds) < 0) === true
+  readonly property bool vendorEnabled: root.setting("vendor", "enabled", false) === true
+  readonly property string vendorId: String(root.setting("vendor", "id", "dynamic-wallpaper"))
+  readonly property string vendorStyle: String(root.setting("vendor", "style", "firewatch"))
+  readonly property string vendorHourMode: String(root.setting("vendor", "hourMode", "auto"))
+  readonly property int vendorManualHour: Number(root.setting("vendor", "manualHour", 12))
+  readonly property real vendorLoopInterval: Number(root.setting("vendor", "loopInterval", 0.5))
+  property var vendorCatalog: []
+  property int vendorCurrentHour: new Date().getHours()
+  property string vendorPreviewImagePath: ""
+  property int vendorPreviewHour: 12
+  property string vendorPreviewFileName: ""
+  property bool vendorPreviewQueued: false
+  property var vendorPreviewFrames: []
+  property int vendorPreviewLoopIndex: 0
+  property string vendorPreviewLoopKey: ""
+  // User badge settings & detected profile info.
+  readonly property bool userEnabled: root.setting("user", "enabled", false) === true
+  readonly property bool userShowAvatar: root.setting("user", "showAvatar", true) === true
+  readonly property bool userShowName: root.setting("user", "showName", true) === true
+  readonly property string userNameMode: String(root.setting("user", "nameMode", "auto"))
+  readonly property string userCustomName: String(root.setting("user", "customName", ""))
+  readonly property string userAvatarPath: String(root.setting("user", "avatarPath", ""))
+  readonly property string userLayout: String(root.setting("user", "layout", "above"))
+  readonly property string userAvatarShape: String(root.setting("user", "avatarShape", "circle"))
+  readonly property int userAvatarSize: Number(root.setting("user", "avatarSize", 88))
+  readonly property int userBorderWidth: Number(root.setting("user", "borderWidth", 2))
+  readonly property string userBorderColor: String(root.setting("user", "borderColor", ""))
+  readonly property string userBackgroundColor: String(root.setting("user", "background", ""))
+  readonly property string userTextColor: String(root.setting("user", "textColor", ""))
+  readonly property real userFontScale: Number(root.setting("user", "fontScale", 1.0))
+  readonly property int userSpacing: Number(root.setting("user", "spacing", 16))
+  property string detectedUsername: Quickshell.env("USER") || Quickshell.env("LOGNAME") || ""
+  property string detectedFullName: ""
+  property string detectedAvatarPath: ""
   readonly property var widgetTypes: Widgets.types()
   readonly property var zoneOptions: [
     {
@@ -313,11 +508,223 @@ Panel {
     root.setValue("widgets", null);
   }
 
+  function activeVendorObj() {
+    if (!root.vendorCatalog || root.vendorCatalog.length === 0)
+      return null;
+    for (var i = 0; i < root.vendorCatalog.length; i++) {
+      if (root.vendorCatalog[i].id === root.vendorId)
+        return root.vendorCatalog[i];
+    }
+    return root.vendorCatalog[0];
+  }
+
+  function activeVendorStyleObj() {
+    var vendor = root.activeVendorObj();
+    if (!vendor || !vendor.styles || vendor.styles.length === 0)
+      return null;
+    for (var i = 0; i < vendor.styles.length; i++) {
+      if (vendor.styles[i].id === root.vendorStyle)
+        return vendor.styles[i];
+    }
+    return vendor.styles[0];
+  }
+
+  function vendorDropdownOptions() {
+    var opts = [];
+    for (var i = 0; i < root.vendorCatalog.length; i++) {
+      var v = root.vendorCatalog[i];
+      opts.push({ value: String(v.id), label: String(v.name || v.id) });
+    }
+    return opts;
+  }
+
+  function vendorStyleDropdownOptions() {
+    var vendor = root.activeVendorObj();
+    if (!vendor || !vendor.styles)
+      return [];
+    var opts = [];
+    for (var i = 0; i < vendor.styles.length; i++) {
+      var s = vendor.styles[i];
+      opts.push({ value: String(s.id), label: String(s.label || s.id), description: String(s.description || "") });
+    }
+    return opts;
+  }
+
+  function inferThemeFolderFromPath(path) {
+    var m = String(path || "").match(/\/themes\/([^\/]+)\/backgrounds\//);
+    return m ? m[1] : "";
+  }
+
+  function refreshThemeImages(folder) {
+    if (themeImagesProc.running) {
+      root.themeImagesQueued = true;
+      return;
+    }
+    root.themeImagesQueued = false;
+    var target = folder !== undefined ? String(folder) : root.effectiveThemeFolder;
+    themeImagesProc.command = [root.themesScript, "images", target];
+    themeImagesProc.running = true;
+  }
+
+  function refreshThemeVideos(folder) {
+    if (themeVideosProc.running) {
+      root.themeVideosQueued = true;
+      return;
+    }
+    root.themeVideosQueued = false;
+    var target = folder !== undefined ? String(folder) : root.effectiveThemeFolder;
+    var kind = root.videoKind === "loop" ? "loop" : "intro";
+    themeVideosProc.command = [root.themesScript, "videos", kind, target];
+    themeVideosProc.running = true;
+  }
+
+  function refreshSelectedVideo(folder) {
+    if (selectedVideoProc.running) {
+      root.selectedVideoQueued = true;
+      return;
+    }
+    root.selectedVideoQueued = false;
+    var target = folder !== undefined ? String(folder) : root.effectiveThemeFolder;
+    selectedVideoProc.command = [root.videoScript, root.videoKind, String(root.videoIndex), root.videoPath, target];
+    selectedVideoProc.running = true;
+  }
+
+  function selectThemeFolder(folder) {
+    var next = String(folder || "");
+    if (next === root.backgroundTheme && next === root.effectiveThemeFolder)
+      return;
+    root.setValue("background.theme", next);
+    root.autoPickFirstThemeImage = true;
+    root.refreshThemeImages(next);
+    root.refreshThemeVideos(next);
+    root.refreshSelectedVideo(next);
+  }
+
+  function openFileChooser(mode, title, currentPath, onPicked) {
+    var content = panel.loadedContent;
+    if (content && content.fileChooser)
+      content.fileChooser.openFor(mode, title, currentPath, onPicked);
+  }
+
+  function openThemeManager() {
+    var content = panel.loadedContent;
+    if (content && content.themeManager)
+      content.themeManager.openDialog();
+  }
+
+  function refreshAllThemes() {
+    if (!themesListProc.running)
+      themesListProc.running = true;
+    if (!allThemesListProc.running)
+      allThemesListProc.running = true;
+  }
+
+  function isThemeInstalled(slug) {
+    var s = String(slug || "").toLowerCase();
+    for (var i = 0; i < root.allInstalledThemes.length; i++) {
+      if (String(root.allInstalledThemes[i].value).toLowerCase() === s)
+        return true;
+    }
+    return false;
+  }
+
+  function fetchThemeCatalog() {
+    if (themeCatalogProc.running)
+      return;
+    root.themeCatalogLoading = true;
+    root.themeCatalogError = "";
+    themeCatalogProc.running = true;
+  }
+
+  function applySystemTheme(folder) {
+    if (root.themeActionBusy)
+      return;
+    var target = String(folder || "");
+    if (target.length === 0)
+      return;
+    root.themeActionBusy = true;
+    root.themeActionStatus = strings.t("themeManager.statusApplying").arg(target);
+    themeManageProc.actionKind = "set";
+    themeManageProc.targetName = target;
+    themeManageProc.command = [root.themeManageScript, "set", target];
+    themeManageProc.running = true;
+  }
+
+  function installSystemTheme(url, label) {
+    if (root.themeActionBusy)
+      return;
+    var repoUrl = String(url || "").trim();
+    if (repoUrl.length === 0)
+      return;
+    root.themeActionBusy = true;
+    root.themeActionStatus = strings.t("themeManager.statusInstalling").arg(String(label || repoUrl));
+    themeManageProc.actionKind = "install";
+    themeManageProc.targetName = String(label || repoUrl);
+    themeManageProc.command = [root.themeManageScript, "install", repoUrl];
+    themeManageProc.running = true;
+  }
+
+  function removeSystemTheme(folder) {
+    if (root.themeActionBusy)
+      return;
+    var target = String(folder || "");
+    if (target.length === 0)
+      return;
+    root.themeActionBusy = true;
+    root.themeActionStatus = strings.t("themeManager.statusRemoving").arg(target);
+    themeManageProc.actionKind = "remove";
+    themeManageProc.targetName = target;
+    themeManageProc.command = [root.themeManageScript, "remove", target];
+    themeManageProc.running = true;
+  }
+
+  function refreshVendors() {
+    if (!vendorListProc.running)
+      vendorListProc.running = true;
+  }
+
+  function refreshVendorPreview() {
+    if (!root.vendorId || root.vendorId.length === 0)
+      return;
+    var loopKey = root.vendorId + ":" + root.vendorStyle + ":" + root.vendorHourMode;
+    if (root.vendorHourMode === "loop" && loopKey === root.vendorPreviewLoopKey && root.vendorPreviewFrames.length > 0)
+      return;
+    if (vendorPreviewProc.running) {
+      root.vendorPreviewQueued = true;
+      return;
+    }
+    root.vendorPreviewQueued = false;
+    vendorPreviewProc.command = [
+      "python3",
+      root.vendorsScript,
+      "resolve",
+      root.vendorId,
+      root.vendorStyle,
+      root.vendorHourMode,
+      String(root.vendorManualHour)
+    ];
+    vendorPreviewProc.running = true;
+  }
+
+  function applyVendorCustomizations(vendorId, styleId) {
+    var styleObj = root.activeVendorStyleObj();
+    var styleLabel = styleObj ? String(styleObj.label || styleId || "") : String(styleId || "");
+    root.pendingWrites.push({
+      action: "apply-vendor",
+      key: "vendor",
+      vendorId: String(vendorId || ""),
+      styleId: String(styleId || ""),
+      statusArg: styleLabel
+    });
+    root.flushWrites();
+  }
+
   // lockctl.py validates every dotted key, so no UI state can write an
   // unexpected value into the lock config. Writes are queued because Process
   // cannot be restarted while it is still running.
   function setValue(key, value) {
     root.pendingWrites.push({
+      action: "set",
       key: key,
       value: value
     });
@@ -329,18 +736,19 @@ Panel {
       return;
     var next = root.pendingWrites.shift();
     root.lastKey = next.key;
+    root.lastAction = next.action;
+    root.lastStatusArg = String(next.statusArg || "");
     root.writing = true;
-    // Cap captured output: StdioCollector buffers everything in memory.
-    // `"$@"` forwards the python3 argv; `json` stays a single argument.
-    setProc.command = ["bash", "-c", "\"$@\" 2> >(head -c 8192 >&2) | head -c 8192", "_",
-                       "python3", root.lockctlPath, "set", next.key, JSON.stringify(next.value)];
+    if (next.action === "apply-vendor")
+      setProc.command = ["python3", root.lockctlPath, "apply-vendor", next.vendorId, next.styleId];
+    else
+      setProc.command = ["python3", root.lockctlPath, "set", next.key, JSON.stringify(next.value)];
     setProc.running = true;
   }
 
   function runAction(args, message) {
     root.statusText = message;
-    // Cap captured output before it reaches StdioCollector.
-    actionProc.command = ["bash", "-c", "\"$@\" 2> >(head -c 8192 >&2) | head -c 8192", "_"].concat(args);
+    actionProc.command = args;
     actionProc.running = true;
   }
 
@@ -372,6 +780,8 @@ Panel {
     }
     onExited: function (code) {
       root.writing = false;
+      if (code === 0 && root.lastAction === "apply-vendor" && root.lastStatusArg.length > 0)
+        root.statusText = strings.t("vendors.applied").arg(root.lastStatusArg);
       root.flushWrites();
     }
   }
@@ -394,35 +804,161 @@ Panel {
   onThemeNameChanged: {
     if (!backgroundLinkProc.running)
       backgroundLinkProc.running = true;
-    if (!themeImagesProc.running)
-      themeImagesProc.running = true;
-    if (!introVideosProc.running)
-      introVideosProc.running = true;
+    root.refreshThemeImages();
+    root.refreshThemeVideos();
+    root.refreshSelectedVideo();
+    if (!themesListProc.running)
+      themesListProc.running = true;
   }
 
+  onBackgroundThemeChanged: {
+    root.refreshThemeImages();
+    root.refreshThemeVideos();
+    root.refreshSelectedVideo();
+  }
   onVideoKindChanged: {
-    if (!selectedVideoProc.running)
-      selectedVideoProc.running = true;
+    root.refreshThemeVideos();
+    root.refreshSelectedVideo();
   }
-  onVideoIndexChanged: {
-    if (!selectedVideoProc.running)
-      selectedVideoProc.running = true;
+  onVideoIndexChanged: root.refreshSelectedVideo()
+  onVideoPathChanged: root.refreshSelectedVideo()
+
+  Process {
+    id: vendorListProc
+    command: ["python3", root.vendorsScript, "list"]
+    stdout: StdioCollector {
+      id: vendorListStdout
+      waitForEnd: true
+    }
+    onExited: function (exitCode) {
+      if (exitCode !== 0)
+        return;
+      try {
+        var parsed = JSON.parse(String(vendorListStdout.text || ""));
+        if (parsed && Array.isArray(parsed.vendors)) {
+          root.vendorCatalog = parsed.vendors;
+          if (parsed.hour !== undefined)
+            root.vendorCurrentHour = Number(parsed.hour);
+        }
+      } catch (error) {
+        console.warn("veil: failed to parse vendor list:", error);
+      }
+      root.refreshVendorPreview();
+    }
   }
-  onVideoPathChanged: {
-    if (!selectedVideoProc.running)
-      selectedVideoProc.running = true;
+
+  Process {
+    id: vendorPreviewProc
+    stdout: StdioCollector {
+      id: vendorPreviewStdout
+      waitForEnd: true
+    }
+    onExited: function (exitCode) {
+      if (exitCode === 0) {
+        try {
+          var parsed = JSON.parse(String(vendorPreviewStdout.text || ""));
+          if (parsed && parsed.ok) {
+            var mode = String(parsed.hourMode || "auto");
+            var key = String(parsed.vendorId || "") + ":" + String(parsed.styleId || "") + ":" + mode;
+            if (mode === "loop" && Array.isArray(parsed.frames) && parsed.frames.length > 0) {
+              root.vendorPreviewFrames = parsed.frames;
+              root.vendorPreviewLoopIndex = 0;
+              root.vendorPreviewLoopKey = key;
+            } else {
+              root.vendorPreviewFrames = [];
+              root.vendorPreviewLoopIndex = 0;
+              root.vendorPreviewLoopKey = "";
+            }
+            var path = String(parsed.imagePath || "");
+            var parts = path.split("/");
+            root.vendorPreviewImagePath = path;
+            root.vendorPreviewHour = Number(parsed.hour !== undefined ? parsed.hour : 12);
+            root.vendorPreviewFileName = parts.length > 0 ? parts[parts.length - 1] : "";
+          }
+        } catch (error) {
+          console.warn("veil: failed to parse vendor preview:", error);
+        }
+      }
+      if (root.vendorPreviewQueued) {
+        root.vendorPreviewQueued = false;
+        root.refreshVendorPreview();
+      }
+    }
+  }
+
+  Timer {
+    id: vendorPreviewLoopTimer
+    interval: {
+      var sec = Number(root.vendorLoopInterval);
+      if (!isFinite(sec))
+        sec = 0.5;
+      return Math.max(100, Math.min(60000, Math.round(sec * 1000)));
+    }
+    repeat: true
+    running: root.opened && root.vendorEnabled && root.vendorHourMode === "loop" && root.vendorPreviewFrames.length > 1
+    onTriggered: {
+      if (!root.vendorPreviewFrames || root.vendorPreviewFrames.length < 2)
+        return;
+      root.vendorPreviewLoopIndex = (root.vendorPreviewLoopIndex + 1) % root.vendorPreviewFrames.length;
+      var frame = root.vendorPreviewFrames[root.vendorPreviewLoopIndex];
+      if (!frame || !frame.path)
+        return;
+      var path = String(frame.path);
+      var parts = path.split("/");
+      root.vendorPreviewImagePath = path;
+      root.vendorPreviewHour = Number(frame.hour !== undefined ? frame.hour : 0);
+      root.vendorPreviewFileName = parts.length > 0 ? parts[parts.length - 1] : "";
+    }
+  }
+
+  Process {
+    id: userInfoProc
+    command: [root.userInfoScript]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var lines = String(text || "").split("\n");
+        for (var i = 0; i < lines.length; i++) {
+          var line = lines[i];
+          var eq = line.indexOf("=");
+          if (eq <= 0)
+            continue;
+          var key = line.slice(0, eq);
+          var val = line.slice(eq + 1).trim();
+          if (key === "username" && val.length > 0)
+            root.detectedUsername = val;
+          else if (key === "fullName")
+            root.detectedFullName = val;
+          else if (key === "avatarPath")
+            root.detectedAvatarPath = val;
+        }
+      }
+    }
+  }
+
+  onVendorIdChanged: root.refreshVendorPreview()
+  onVendorStyleChanged: root.refreshVendorPreview()
+  onVendorHourModeChanged: root.refreshVendorPreview()
+  onVendorManualHourChanged: root.refreshVendorPreview()
+  onOpenedChanged: {
+    if (root.opened) {
+      root.refreshVendorPreview();
+      if (!userInfoProc.running)
+        userInfoProc.running = true;
+    }
   }
 
   Component.onCompleted: {
     root.reload();
     if (!backgroundLinkProc.running)
       backgroundLinkProc.running = true;
-    if (!themeImagesProc.running)
-      themeImagesProc.running = true;
-    if (!introVideosProc.running)
-      introVideosProc.running = true;
-    if (!selectedVideoProc.running)
-      selectedVideoProc.running = true;
+    root.refreshAllThemes();
+    root.refreshThemeImages();
+    root.refreshThemeVideos();
+    root.refreshSelectedVideo();
+    if (!userInfoProc.running)
+      userInfoProc.running = true;
+    root.refreshVendors();
   }
 
   // Panel.qml's own IPC helper is disabled above so this one can expose the
@@ -489,9 +1025,18 @@ Panel {
       var content = panel.loadedContent;
       if (!content)
         return "closed";
-      if (["type", "widgets", "appearance", "display", "password"].indexOf(name) < 0)
+      var mapped = name;
+      if (name === "type" || name === "vendors")
+        mapped = "backdrop";
+      else if (name === "password" || name === "user") {
+        mapped = "login";
+        if (content.loginTabRef)
+          content.loginTabRef.subTab = name;
+      } else if (name === "appearance" || name === "display")
+        mapped = "behavior";
+      if (["backdrop", "login", "widgets", "behavior"].indexOf(mapped) < 0)
         return "unknown";
-      content.activeTab = name;
+      content.activeTab = mapped;
       if (content.panelFlick)
         content.panelFlick.contentY = 0;
       return "ok";
@@ -505,6 +1050,7 @@ Panel {
     text: "󰌾"
     tooltipText: strings.t("tooltip.bar")
     active: root.opened
+    useActiveColor: false
     onPressed: function (buttonCode) {
       if (buttonCode === Qt.RightButton)
         root.preview();
@@ -520,19 +1066,19 @@ Panel {
     bar: root.bar
     open: root.opened
     focusTarget: panel.loadedContent
-    contentWidth: panel.fittedContentWidth(Style.space(560))
-    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(700))
+    contentWidth: panel.fittedContentWidth(Style.space(640))
+    contentHeight: panel.fittedContentHeight(panel.loadedContentHeight, Style.space(720))
 
     content: PanelKeyCatcher {
       id: keyCatcher
-      property alias pathField: pathField
-      property alias blankField: blankField
       property alias panelFlick: flick
-      // Every settings group is a tab now, including background.
-      property string activeTab: "type"
+      property alias loginTabRef: loginTab
+      property alias fileChooser: fileChooserDialog
+      property alias themeManager: themeManagerDialog
+      property string activeTab: "backdrop"
       implicitHeight: column.implicitHeight
       anchors.fill: parent
-      blocked: keyCatcher.pathField.activeFocus || keyCatcher.blankField.activeFocus
+      blocked: fileChooserDialog.opened || themeManagerDialog.opened || backdropTab.inputFocused || loginTab.inputFocused || widgetsTab.inputFocused || behaviorTab.inputFocused
       onCloseRequested: root.close()
       onTabRequested: function (direction) {
         root.switchPanel(direction);
@@ -560,70 +1106,78 @@ Panel {
             id: hero
             width: parent.width
             title: strings.t("hero.title")
-            meta: strings.t("hero.meta")
-            detail: ""
+            detail: root.themeName.length > 0 ? root.themeName : ""
+            iconOpacity: root.veilEnabled ? 1.0 : 0.45
+            meta: {
+              if (!root.veilEnabled)
+                return strings.t("veil.defaultActiveMeta");
+              if (root.vendorEnabled) {
+                var styleObj = root.activeVendorStyleObj();
+                return strings.t("tab.vendors") + " · " + (styleObj ? styleObj.label : root.vendorStyle);
+              }
+              if (root.backgroundSource === "video")
+                return strings.t("background.video") + (root.selectedVideoName.length > 0 ? " · " + root.selectedVideoName : "");
+              return strings.t("background.theme") + (root.selectedImageName.length > 0 ? " · " + root.selectedImageName : "");
+            }
             iconComponent: Component {
-              Item {
-                width: Style.space(44)
-                height: width
-
-                Rectangle {
-                  anchors.fill: parent
-                  radius: Style.cornerRadius
-                  color: Style.selectedFillFor(Commons.Color.accent, Commons.Color.accent)
-                  border.width: Math.max(1, Style.space(1))
-                  border.color: Style.selectedBorderFor(Commons.Color.accent, Commons.Color.accent)
-
-                  Text {
-                    anchors.centerIn: parent
-                    textFormat: Text.PlainText
-                    text: "󰌾"
-                    color: Commons.Color.accent
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.title
-                  }
-                }
+              Text {
+                textFormat: Text.PlainText
+                text: "󰌾"
+                color: Commons.Color.popups.text
+                font.family: Style.font.family
+                font.pixelSize: Style.font.display
               }
             }
             trailingControl: Component {
               Row {
-                spacing: Style.space(2)
+                spacing: Style.space(8)
 
                 PanelActionButton {
+                  anchors.verticalCenter: parent.verticalCenter
                   iconText: "󰈈"
                   tooltipText: strings.t("action.preview")
                   fontFamily: Style.font.family
+                  fontSize: Style.font.subtitle * 1.5
                   foreground: Commons.Color.popups.text
                   onClicked: root.preview()
                 }
 
                 PanelActionButton {
+                  anchors.verticalCenter: parent.verticalCenter
                   iconText: "󰑐"
                   tooltipText: strings.t("action.reload")
                   fontFamily: Style.font.family
+                  fontSize: Style.font.subtitle * 1.5
                   foreground: Commons.Color.popups.text
                   onClicked: root.reload()
                 }
 
                 PanelActionButton {
+                  anchors.verticalCenter: parent.verticalCenter
                   iconText: root.inTray ? "󱊔" : "󰌾"
                   tooltipText: root.inTray ? strings.t("action.barHint") : strings.t("action.trayHint")
                   fontFamily: Style.font.family
+                  fontSize: Style.font.subtitle * 1.5
                   foreground: Commons.Color.popups.text
                   onClicked: root.toggleLocation()
                 }
+
+                ToggleSwitch {
+                  id: veilEnableSwitch
+                  anchors.verticalCenter: parent.verticalCenter
+                  checked: root.veilEnabled
+                  interactive: true
+                  foreground: Commons.Color.popups.text
+                  accent: Commons.Color.accent
+                  onToggled: root.setValue("enabled", !root.veilEnabled)
+
+                  PanelToolTip {
+                    visible: veilEnableSwitch.containsMouse
+                    text: root.veilEnabled ? strings.t("veil.enabledTooltip") : strings.t("veil.disabledTooltip")
+                  }
+                }
               }
             }
-          }
-
-          Text {
-            width: parent.width
-            wrapMode: Text.WordWrap
-            textFormat: Text.PlainText
-            text: strings.t("hero.currentTheme") + ": " + (root.themeName.length > 0 ? root.themeName : "?") + "  ·  " + (root.selectedImageName.length > 0 ? root.selectedImageName : "?")
-            color: Qt.darker(Commons.Color.popups.text, 1.35)
-            font.family: Style.font.family
-            font.pixelSize: Style.font.bodySmall
           }
 
           PanelSeparator {
@@ -636,31 +1190,10 @@ Panel {
             spacing: Style.spacing.sm
             fontSize: Style.font.bodySmall
             options: [
-              {
-                value: "type",
-                label: strings.t("tab.type"),
-                icon: "󰨇"
-              },
-              {
-                value: "widgets",
-                label: strings.t("tab.widgets"),
-                icon: "󰓚"
-              },
-              {
-                value: "appearance",
-                label: strings.t("tab.appearance"),
-                icon: "󰏘"
-              },
-              {
-                value: "display",
-                label: strings.t("tab.display"),
-                icon: "󰍹"
-              },
-              {
-                value: "password",
-                label: strings.t("tab.password"),
-                icon: "󰌾"
-              }
+              { value: "backdrop", label: strings.t("tab.backdrop"), icon: "󰨇" },
+              { value: "login", label: strings.t("tab.login"), icon: "󰌾" },
+              { value: "widgets", label: strings.t("tab.widgets"), icon: "󰓚" },
+              { value: "behavior", label: strings.t("tab.behavior"), icon: "󰍹" }
             ]
             value: keyCatcher.activeTab
             onChanged: function (next) {
@@ -673,662 +1206,40 @@ Panel {
             width: column.width
           }
 
-          Column {
+          BackdropTab {
+            id: backdropTab
             width: column.width
-            visible: keyCatcher.activeTab === "type"
-            spacing: Style.space(6)
-
-            Column {
-              width: column.width
-              spacing: Style.space(8)
-
-              PanelSectionHeader {
-                width: parent.width
-                text: strings.t("section.background")
-              }
-
-              Column {
-                width: parent.width
-                spacing: Style.space(8)
-
-                ButtonGroup {
-                  width: parent.width
-                  options: [
-                    {
-                      value: "theme",
-                      label: strings.t("background.theme"),
-                      icon: "󰋩"
-                    },
-                    {
-                      value: "video",
-                      label: strings.t("background.video"),
-                      icon: "󰎁"
-                    }
-                  ]
-                  value: root.backgroundSource
-                  onChanged: function (next) {
-                    root.setValue("background.source", next);
-                  }
-                }
-
-                Column {
-                  width: parent.width
-                  visible: root.backgroundSource === "theme"
-                  spacing: Style.space(8)
-
-                  PanelSectionHeader {
-                    width: parent.width
-                    text: strings.t("background.image")
-                  }
-
-                  Dropdown {
-                    width: parent.width
-                    showLabel: false
-                    label: strings.t("background.image")
-                    value: root.backgroundImagePath
-                    options: root.themeImageOptions
-                    fontFamily: Style.font.family
-                    onChanged: function (next) {
-                      root.setValue("background.imagePath", next);
-                    }
-                  }
-
-                  Image {
-                    width: parent.width
-                    height: Style.space(120)
-                    fillMode: Image.PreserveAspectCrop
-                    source: root.backgroundImagePath.length > 0 ? Commons.Util.fileUrl(root.backgroundImagePath) : Commons.Util.fileUrl(root.stateHome + "/omarchy/current/background")
-                    visible: source !== ""
-                  }
-
-                  Column {
-                    width: parent.width
-                    spacing: Style.spacing.xs
-
-                    Text {
-                      textFormat: Text.PlainText
-                      width: parent.width
-                      text: strings.t("motion.blur") + " · " + Commons.I18n.formatNumber(Math.round(blurSlider.liveValue * 100)) + "%"
-                      color: Qt.darker(Commons.Color.popups.text, 1.35)
-                      font.family: Style.font.family
-                      font.pixelSize: Style.font.bodySmall
-                    }
-
-                    PanelSlider {
-                      id: blurSlider
-                      width: parent.width
-                      bar: root.bar
-                      value: root.blur
-                      minimum: 0
-                      maximum: 1
-                      step: 0.05
-                      onReleased: function (next) {
-                        root.setValue("background.blur", Math.round(next * 100) / 100);
-                      }
-                    }
-                  }
-                }
-
-                Column {
-                  width: parent.width
-                  visible: root.backgroundSource === "video"
-                  spacing: Style.space(8)
-
-                  PanelSectionHeader {
-                    width: parent.width
-                    text: strings.t("video.kind")
-                  }
-
-                  ButtonGroup {
-                    width: parent.width
-                    options: [
-                      {
-                        value: "intro",
-                        label: strings.t("video.intro"),
-                        icon: "󰐊"
-                      },
-                      {
-                        value: "loop",
-                        label: strings.t("video.loop"),
-                        icon: "󰑖"
-                      },
-                      {
-                        value: "file",
-                        label: strings.t("video.file"),
-                        icon: "󰈔"
-                      }
-                    ]
-                    value: root.videoKind
-                    onChanged: function (next) {
-                      root.setValue("background.videoKind", next);
-                    }
-                  }
-
-                  Dropdown {
-                    width: parent.width
-                    visible: root.videoKind === "intro" && root.introVideoOptions.length > 0
-                    showLabel: false
-                    label: strings.t("video.file")
-                    value: String(root.videoIndex)
-                    options: root.introVideoOptions
-                    fontFamily: Style.font.family
-                    onChanged: function (next) {
-                      root.setValue("background.videoIndex", Number(next));
-                    }
-                  }
-
-                  Text {
-                    textFormat: Text.PlainText
-                    width: parent.width
-                    visible: root.backgroundSource === "video" && root.selectedVideoName.length > 0
-                    text: strings.t("video.selected") + ": " + root.selectedVideoName
-                    color: Qt.darker(Commons.Color.popups.text, 1.35)
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.bodySmall
-                    elide: Text.ElideMiddle
-                  }
-
-                  NumberField {
-                    id: indexField
-                    visible: root.videoKind !== "file"
-                    width: parent.width
-                    fieldWidth: parent.width
-                    label: strings.t("video.index")
-                    value: root.videoIndex
-                    from: 0
-                    to: 99
-                    stepSize: 1
-                    onModified: function (next) {
-                      if (next !== root.videoIndex)
-                        root.setValue("background.videoIndex", next);
-                    }
-                  }
-
-                  Text {
-                    visible: root.videoKind !== "file"
-                    textFormat: Text.PlainText
-                    width: parent.width
-                    wrapMode: Text.WordWrap
-                    text: strings.t("video.indexHint")
-                    color: Qt.darker(Commons.Color.popups.text, 1.35)
-                    font.family: Style.font.family
-                    font.pixelSize: Style.font.bodySmall
-                  }
-
-                  Column {
-                    width: parent.width
-                    visible: root.videoKind === "file"
-                    spacing: Style.space(4)
-
-                    Text {
-                      textFormat: Text.PlainText
-                      width: parent.width
-                      text: strings.t("video.path")
-                      color: Qt.darker(Commons.Color.popups.text, 1.35)
-                      font.family: Style.font.family
-                      font.pixelSize: Style.font.bodySmall
-                    }
-
-                    TextField {
-                      id: pathField
-                      width: parent.width
-                      text: root.videoPath
-                      placeholderText: strings.t("video.pathPlaceholder")
-                      onEditingFinished: {
-                        if (text !== root.videoPath)
-                          root.setValue("background.videoPath", text);
-                      }
-                    }
-
-                    Text {
-                      textFormat: Text.PlainText
-                      width: parent.width
-                      wrapMode: Text.WordWrap
-                      text: strings.t("video.pathHint")
-                      color: Qt.darker(Commons.Color.popups.text, 1.35)
-                      font.family: Style.font.family
-                      font.pixelSize: Style.font.bodySmall
-                    }
-                  }
-                }
-              }
-            }
+            visible: keyCatcher.activeTab === "backdrop"
+            opacity: root.veilEnabled ? 1.0 : 0.58
+            panelRoot: root
+            strings: root.translations
           }
 
-          Column {
+          LoginTab {
+            id: loginTab
+            width: column.width
+            visible: keyCatcher.activeTab === "login"
+            opacity: root.veilEnabled ? 1.0 : 0.58
+            panelRoot: root
+            strings: root.translations
+          }
+
+          WidgetsTab {
+            id: widgetsTab
             width: column.width
             visible: keyCatcher.activeTab === "widgets"
-            spacing: Style.space(8)
-
-            PanelSectionHeader {
-              width: parent.width
-              text: strings.t("section.widgets")
-            }
-
-            Text {
-              textFormat: Text.PlainText
-              width: parent.width
-              wrapMode: Text.WordWrap
-              text: strings.t("widgets.hint")
-              color: Qt.darker(Commons.Color.popups.text, 1.35)
-              font.family: Style.font.family
-              font.pixelSize: Style.font.bodySmall
-            }
-
-            Button {
-              width: parent.width
-              text: strings.t("widgets.reset")
-              fontFamily: Style.font.family
-              foreground: Commons.Color.popups.text
-              bordered: true
-              focusable: true
-              onClicked: root.resetWidgets()
-            }
-
-            Repeater {
-              model: root.widgetTypes
-              delegate: Row {
-                id: widgetRow
-                width: parent.width
-                spacing: Style.space(2)
-
-                property string widgetType: modelData
-                property var entry: Widgets.find(root.effectiveWidgets(), widgetType)
-                property bool enabled: Widgets.isEnabled(entry)
-                property string zone: entry ? String(entry.zone || "bottom-center") : Widgets.defaultZone(widgetType)
-                property int fontPx: entry && entry.fontPx ? Number(entry.fontPx) : 0
-                property string color: entry && entry.color ? String(entry.color) : ""
-
-                ToggleSwitch {
-                  anchors.verticalCenter: parent.verticalCenter
-                  checked: widgetRow.enabled
-                  interactive: true
-                  trackHeight: 18
-                  foreground: Commons.Color.popups.text
-                  accent: Commons.Color.accent
-                  onToggled: root.saveWidgets(Widgets.setEnabled(root.effectiveWidgets(), widgetRow.widgetType, !widgetRow.enabled, Presets.defaultWidgets))
-                }
-
-                Text {
-                  anchors.verticalCenter: parent.verticalCenter
-                  width: 96
-                  textFormat: Text.PlainText
-                  elide: Text.ElideRight
-                  text: strings.t("widget." + widgetRow.widgetType)
-                  color: widgetRow.enabled ? Commons.Color.popups.text : Qt.darker(Commons.Color.popups.text, 1.8)
-                  font.family: Style.font.family
-                  font.pixelSize: Style.font.bodySmall
-                }
-
-                Dropdown {
-                  width: 122
-                  showLabel: false
-                  label: strings.t("widget.zone")
-                  value: widgetRow.zone
-                  options: root.zoneOptions
-                  fontFamily: Style.font.family
-                  onChanged: function (next) {
-                    root.saveWidgets(Widgets.setZone(root.effectiveWidgets(), widgetRow.widgetType, next, Presets.defaultWidgets));
-                  }
-                }
-
-                NumberField {
-                  width: 66
-                  fieldWidth: 66
-                  label: ""
-                  value: widgetRow.fontPx
-                  from: 0
-                  to: 300
-                  stepSize: 2
-                  foreground: Commons.Color.popups.text
-                  accent: Commons.Color.accent
-                  onModified: function (next) {
-                    root.saveWidgets(Widgets.setFontPx(root.effectiveWidgets(), widgetRow.widgetType, next, Presets.defaultWidgets));
-                  }
-                }
-
-                Dropdown {
-                  width: 112
-                  showLabel: false
-                  label: strings.t("widget.color")
-                  value: widgetRow.color
-                  options: root.colorOptions
-                  fontFamily: Style.font.family
-                  onChanged: function (next) {
-                    root.saveWidgets(Widgets.setColor(root.effectiveWidgets(), widgetRow.widgetType, next, Presets.defaultWidgets));
-                  }
-                }
-              }
-            }
+            opacity: root.veilEnabled ? 1.0 : 0.58
+            panelRoot: root
+            strings: root.translations
           }
 
-          Column {
+          BehaviorTab {
+            id: behaviorTab
             width: column.width
-            visible: keyCatcher.activeTab === "appearance"
-            spacing: Style.space(8)
-
-            PanelSectionHeader {
-              width: parent.width
-              text: strings.t("section.motion")
-            }
-
-            Toggle {
-              width: parent.width
-              label: strings.t("motion.animations")
-              description: strings.t("motion.animationsHint")
-              checked: root.animationsEnabled
-              foreground: Commons.Color.popups.text
-              accent: Commons.Color.accent
-              onClicked: root.setValue("animations.enabled", !root.animationsEnabled)
-            }
-
-            Toggle {
-              width: parent.width
-              label: strings.t("motion.glint")
-              description: strings.t("motion.glintHint")
-              checked: root.glintEnabled
-              foreground: Commons.Color.popups.text
-              accent: Commons.Color.accent
-              onClicked: root.setValue("animations.glint", !root.glintEnabled)
-            }
-
-            Toggle {
-              width: parent.width
-              label: strings.t("motion.scrim")
-              description: strings.t("motion.scrimHint")
-              checked: root.scrimEnabled
-              foreground: Commons.Color.popups.text
-              accent: Commons.Color.accent
-              onClicked: root.setValue("background.scrim", !root.scrimEnabled)
-            }
-
-            Toggle {
-              width: parent.width
-              label: strings.t("clock.seconds")
-              checked: root.secondsEnabled
-              foreground: Commons.Color.popups.text
-              accent: Commons.Color.accent
-              onClicked: root.setValue("clock.seconds", !root.secondsEnabled)
-            }
-
-            Column {
-              width: parent.width
-              spacing: Style.spacing.xs
-
-              Text {
-                textFormat: Text.PlainText
-                width: parent.width
-                text: strings.t("motion.fade") + " · " + Commons.I18n.formatNumber(Math.round(fadeSlider.liveValue))
-                color: Qt.darker(Commons.Color.popups.text, 1.35)
-                font.family: Style.font.family
-                font.pixelSize: Style.font.bodySmall
-              }
-
-              PanelSlider {
-                id: fadeSlider
-                width: parent.width
-                bar: root.bar
-                value: root.fade
-                minimum: 0
-                maximum: 2000
-                step: 20
-                integer: true
-                onReleased: function (next) {
-                  root.setValue("animations.fade", Math.round(next));
-                }
-              }
-            }
-
-            Column {
-              width: parent.width
-              spacing: Style.spacing.xs
-
-              Text {
-                textFormat: Text.PlainText
-                width: parent.width
-                text: strings.t("motion.dim") + " · " + Commons.I18n.formatNumber(Math.round(dimSlider.liveValue * 100)) + "%"
-                color: Qt.darker(Commons.Color.popups.text, 1.35)
-                font.family: Style.font.family
-                font.pixelSize: Style.font.bodySmall
-              }
-
-              PanelSlider {
-                id: dimSlider
-                width: parent.width
-                bar: root.bar
-                value: root.dim
-                minimum: 0
-                maximum: 1
-                step: 0.05
-                onReleased: function (next) {
-                  root.setValue("background.dim", Math.round(next * 100) / 100);
-                }
-              }
-            }
-          }
-
-          Column {
-            width: column.width
-            visible: keyCatcher.activeTab === "display"
-            spacing: Style.space(4)
-
-            PanelSectionHeader {
-              width: parent.width
-              text: strings.t("section.display")
-            }
-
-            ButtonGroup {
-              width: parent.width
-              options: [
-                {
-                  value: "30",
-                  label: strings.t("display.blank30s"),
-                  icon: "󰼯"
-                },
-                {
-                  value: "60",
-                  label: strings.t("display.blank1m"),
-                  icon: "󰼮"
-                },
-                {
-                  value: "180",
-                  label: strings.t("display.blank3m"),
-                  icon: "󰼭"
-                },
-                {
-                  value: "300",
-                  label: strings.t("display.blank5m"),
-                  icon: "󰼬"
-                }
-              ]
-              value: root.blankCustom ? "" : String(root.blankSeconds)
-              onChanged: function (next) {
-                root.setValue("display.blankCustom", false);
-                root.setValue("display.blankAfterSeconds", Number(next));
-              }
-            }
-
-            Toggle {
-              width: parent.width
-              label: strings.t("display.blankCustom")
-              description: strings.t("display.blankCustomHint")
-              checked: root.blankCustom
-              foreground: Commons.Color.popups.text
-              accent: Commons.Color.accent
-              onClicked: root.setValue("display.blankCustom", !root.blankCustom)
-            }
-
-            NumberField {
-              id: blankField
-              width: parent.width
-              fieldWidth: parent.width
-              visible: root.blankCustom
-              label: strings.t("display.blank")
-              value: root.blankSeconds
-              from: 0
-              to: 86400
-              stepSize: 30
-              onModified: function (next) {
-                if (next !== root.blankSeconds)
-                  root.setValue("display.blankAfterSeconds", next);
-              }
-            }
-
-            Text {
-              textFormat: Text.PlainText
-              width: parent.width
-              wrapMode: Text.WordWrap
-              text: strings.t("display.blankHint")
-              color: Qt.darker(Commons.Color.popups.text, 1.35)
-              font.family: Style.font.family
-              font.pixelSize: Style.font.bodySmall
-            }
-          }
-
-          Column {
-            width: column.width
-            visible: keyCatcher.activeTab === "password"
-            spacing: Style.space(8)
-
-            PanelSectionHeader {
-              width: parent.width
-              text: strings.t("section.password")
-            }
-
-            Text {
-              textFormat: Text.PlainText
-              width: parent.width
-              wrapMode: Text.WordWrap
-              text: strings.t("password.hint")
-              color: Qt.darker(Commons.Color.popups.text, 1.35)
-              font.family: Style.font.family
-              font.pixelSize: Style.font.bodySmall
-            }
-
-            Dropdown {
-              width: parent.width
-              showLabel: false
-              label: strings.t("password.style")
-              value: root.passwordStyle
-              options: root.passwordStyleOptions
-              fontFamily: Style.font.family
-              onChanged: function (next) { root.setValue("password.style", next); }
-            }
-
-            Row {
-              width: parent.width
-              spacing: Style.space(8)
-              NumberField {
-                width: parent.width / 2 - Style.space(4)
-                fieldWidth: parent.width / 2 - Style.space(4)
-                label: strings.t("password.width")
-                value: root.passwordWidth
-                from: 200
-                to: 1200
-                stepSize: 10
-                onModified: function (next) { if (next !== root.passwordWidth) root.setValue("password.width", next); }
-              }
-              NumberField {
-                width: parent.width / 2 - Style.space(4)
-                fieldWidth: parent.width / 2 - Style.space(4)
-                label: strings.t("password.height")
-                value: root.passwordHeight
-                from: 32
-                to: 200
-                stepSize: 4
-                onModified: function (next) { if (next !== root.passwordHeight) root.setValue("password.height", next); }
-              }
-            }
-
-            Row {
-              width: parent.width
-              spacing: Style.space(8)
-              NumberField {
-                width: parent.width / 2 - Style.space(4)
-                fieldWidth: parent.width / 2 - Style.space(4)
-                label: strings.t("password.radius")
-                value: root.passwordRadius
-                from: -1
-                to: 200
-                stepSize: 1
-                onModified: function (next) { if (next !== root.passwordRadius) root.setValue("password.radius", next); }
-              }
-              NumberField {
-                width: parent.width / 2 - Style.space(4)
-                fieldWidth: parent.width / 2 - Style.space(4)
-                label: strings.t("password.borderWidth")
-                value: root.passwordBorderWidth
-                from: -1
-                to: 12
-                stepSize: 1
-                onModified: function (next) { if (next !== root.passwordBorderWidth) root.setValue("password.borderWidth", next); }
-              }
-            }
-
-            Row {
-              width: parent.width
-              spacing: Style.space(8)
-              NumberField {
-                width: parent.width / 2 - Style.space(4)
-                fieldWidth: parent.width / 2 - Style.space(4)
-                label: strings.t("password.padding")
-                value: root.passwordPadding
-                from: 0
-                to: 60
-                stepSize: 1
-                onModified: function (next) { if (next !== root.passwordPadding) root.setValue("password.padding", next); }
-              }
-              Column {
-                width: parent.width / 2 - Style.space(4)
-                spacing: Style.space(2)
-                Text { text: strings.t("password.fontScale"); color: Qt.darker(Commons.Color.popups.text,1.35); font.family: Style.font.family; font.pixelSize: Style.font.bodySmall }
-                PanelSlider {
-                  width: parent.width
-                  bar: root.bar
-                  value: root.passwordFontScale
-                  minimum: 0.5
-                  maximum: 2
-                  step: 0.05
-                  onReleased: function (next) { root.setValue("password.fontScale", Math.round(next * 100) / 100); }
-                }
-              }
-            }
-
-            Column {
-              width: parent.width
-              spacing: Style.space(6)
-              PanelSectionHeader { width: parent.width; text: strings.t("password.colors") }
-
-              Row {
-                width: parent.width
-                spacing: Style.space(8)
-                Column {
-                  width: parent.width / 2 - Style.space(4); spacing: Style.space(2)
-                  Text { text: strings.t("password.background"); color: Qt.darker(Commons.Color.popups.text,1.35); font.family: Style.font.family; font.pixelSize: Style.font.bodySmall }
-                  TextField { width: parent.width; text: root.passwordBackgroundColor; placeholderText: strings.t("password.themeColor"); onEditingFinished: { if (text !== root.passwordBackgroundColor) root.setValue("password.background", text); } }
-                }
-                Column {
-                  width: parent.width / 2 - Style.space(4); spacing: Style.space(2)
-                  Text { text: strings.t("password.borderColor"); color: Qt.darker(Commons.Color.popups.text,1.35); font.family: Style.font.family; font.pixelSize: Style.font.bodySmall }
-                  TextField { width: parent.width; text: root.passwordBorderColorValue; placeholderText: strings.t("password.themeColor"); onEditingFinished: { if (text !== root.passwordBorderColorValue) root.setValue("password.borderColor", text); } }
-                }
-              }
-
-              Row {
-                width: parent.width
-                spacing: Style.space(8)
-                Column {
-                  width: parent.width / 2 - Style.space(4); spacing: Style.space(2)
-                  Text { text: strings.t("password.textColor"); color: Qt.darker(Commons.Color.popups.text,1.35); font.family: Style.font.family; font.pixelSize: Style.font.bodySmall }
-                  TextField { width: parent.width; text: root.passwordTextColorValue; placeholderText: strings.t("password.themeColor"); onEditingFinished: { if (text !== root.passwordTextColorValue) root.setValue("password.textColor", text); } }
-                }
-                Column {
-                  width: parent.width / 2 - Style.space(4); spacing: Style.space(2)
-                  Text { text: strings.t("password.placeholderColor"); color: Qt.darker(Commons.Color.popups.text,1.35); font.family: Style.font.family; font.pixelSize: Style.font.bodySmall }
-                  TextField { width: parent.width; text: root.passwordPlaceholderColorValue; placeholderText: strings.t("password.themeColor"); onEditingFinished: { if (text !== root.passwordPlaceholderColorValue) root.setValue("password.placeholderColor", text); } }
-                }
-              }
-            }
+            visible: keyCatcher.activeTab === "behavior"
+            opacity: root.veilEnabled ? 1.0 : 0.58
+            panelRoot: root
+            strings: root.translations
           }
 
           PanelSeparator {
@@ -1345,6 +1256,17 @@ Panel {
             font.pixelSize: Style.font.bodySmall
           }
         }
+      }
+
+      FileChooserDialog {
+        id: fileChooserDialog
+        strings: root.translations
+      }
+
+      ThemeManagerDialog {
+        id: themeManagerDialog
+        panelRoot: root
+        strings: root.translations
       }
     }
   }

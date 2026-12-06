@@ -5,7 +5,8 @@ import Quickshell.Services.Pam
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
-import "FingerprintModel.js" as FingerprintModel
+import "js/FingerprintModel.js" as FingerprintModel
+import "qml/lock"
 
 Item {
   id: root
@@ -18,9 +19,34 @@ Item {
   readonly property string stateHome: home + "/.local/state"
   readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
+  readonly property string vendorsScript: Qt.resolvedUrl("scripts/python/vendors.py").toString().replace(/^file:\/\//, "")
+  readonly property string posterScript: Qt.resolvedUrl("scripts/bash/poster.sh").toString().replace(/^file:\/\//, "")
+  readonly property string backgroundInfoScript: Qt.resolvedUrl("scripts/bash/background-info.sh").toString().replace(/^file:\/\//, "")
+  readonly property string fingerprintCheckScript: Qt.resolvedUrl("scripts/bash/fingerprint-check.sh").toString().replace(/^file:\/\//, "")
+  readonly property string strandedLockCheckScript: Qt.resolvedUrl("scripts/bash/stranded-lock-check.sh").toString().replace(/^file:\/\//, "")
+  readonly property string wakeScript: Qt.resolvedUrl("scripts/bash/wake.sh").toString().replace(/^file:\/\//, "")
+  readonly property string blankScript: Qt.resolvedUrl("scripts/bash/blank.sh").toString().replace(/^file:\/\//, "")
+  readonly property string userInfoScript: Qt.resolvedUrl("scripts/bash/user-info.sh").toString().replace(/^file:\/\//, "")
+  property string resolvedUsername: root.userName
+  property string resolvedFullName: ""
+  property string resolvedAvatarPath: ""
+  property int lastVendorHour: -1
+  property bool vendorResolveQueued: false
+  property var vendorLoopFrames: []
+  property int vendorLoopIndex: 0
+  property string vendorLoopKey: ""
+  readonly property int vendorLoopIntervalMs: {
+    var v = lockConfig.vendor || {};
+    var sec = Number(v.loopInterval !== undefined ? v.loopInterval : 0.5);
+    if (!isFinite(sec))
+      sec = 0.5;
+    return Math.max(100, Math.min(60000, Math.round(sec * 1000)));
+  }
+  readonly property bool vendorLoopRunning: lockConfig.enabled && ((root.locked && !root.displayBlanked) || root.previewVisible) && !!(lockConfig.vendor && lockConfig.vendor.enabled === true && String(lockConfig.vendor.hourMode || "auto") === "loop" && root.vendorLoopFrames.length > 1)
 
   property bool lockRequested: false
   property bool pendingSessionLock: false
+  property bool displayBlanked: false
   property bool authenticatingPassword: false
   property bool fingerprintAuthenticating: false
   property bool passwordPamConfigured: false
@@ -67,6 +93,11 @@ Item {
     id: lockConfig
   }
 
+  Commons.Translations {
+    id: lockStrings
+    directory: Qt.resolvedUrl("i18n")
+  }
+
   // The display blank run-up is user-configurable. Stock omarchy.lock hardcodes
   // 5 s; the default here is 3 min so an animated lock background stays visible.
   readonly property int blankAfterMs: lockConfig.blankAfterMs
@@ -88,10 +119,7 @@ Item {
   Stats {
     id: lockStats
     config: lockConfig
-    // Single owner: run while either the real lock or the preview needs it.
-    // `stats.active` used to be written from each LockView; last writer won,
-    // so closing one stopped the other and refreshAll() ran twice.
-    active: root.locked || root.previewVisible
+    active: (root.locked && !root.displayBlanked) || root.previewVisible
   }
 
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
@@ -186,9 +214,9 @@ Item {
     beginLock();
   }
 
-  function refreshBackground() {
+  function refreshStandardBackground(forceSystemDefault) {
     var bg = lockConfig.background || {};
-    var raw = bg.imagePath ? String(bg.imagePath) : "";
+    var raw = !forceSystemDefault && bg.imagePath ? String(bg.imagePath) : "";
     // `imagePath` customizes the lock image; a malformed value (e.g. a stray
     // multi-line paste or a hand-edited config) must not poison `backgroundPath`
     // and break the theme image AND the video poster. Recover a single absolute
@@ -210,6 +238,42 @@ Item {
       readlinkProc.running = true;
   }
 
+  function refreshBackground() {
+    if (!lockConfig.enabled) {
+      root.refreshStandardBackground(true);
+      return;
+    }
+    var v = lockConfig.vendor || {};
+    if (v.enabled === true && String(v.id || "").length > 0) {
+      root.lastVendorHour = new Date().getHours();
+      var hourMode = String(v.hourMode || "auto");
+      var manualHour = v.manualHour !== undefined ? Number(v.manualHour) : 12;
+      var loopKey = String(v.id || "") + ":" + String(v.style || "") + ":" + hourMode;
+      if (hourMode === "loop" && loopKey === root.vendorLoopKey && root.vendorLoopFrames.length > 0)
+        return;
+      if (vendorResolveProc.running) {
+        root.vendorResolveQueued = true;
+        return;
+      }
+      root.vendorResolveQueued = false;
+      vendorResolveProc.command = [
+        "python3",
+        root.vendorsScript,
+        "resolve",
+        String(v.id || ""),
+        String(v.style || ""),
+        hourMode,
+        String(isFinite(manualHour) ? Math.round(manualHour) : 12)
+      ];
+      vendorResolveProc.running = true;
+      return;
+    }
+    root.vendorLoopFrames = [];
+    root.vendorLoopIndex = 0;
+    root.vendorLoopKey = "";
+    root.refreshStandardBackground();
+  }
+
   function refreshPoster() {
     if (!root.videoBackground) {
       root.videoPosterPath = "";
@@ -224,6 +288,11 @@ Item {
   function refreshFingerprintStatus() {
     if (!fingerprintCheckProc.running)
       fingerprintCheckProc.running = true;
+  }
+
+  function refreshUserInfo() {
+    if (!userInfoProc.running)
+      userInfoProc.running = true;
   }
 
   // Only definitive enrollment results may disable authentication.
@@ -295,6 +364,7 @@ Item {
     }
 
     resetAuthenticationState();
+    displayBlanked = false;
     lockRequested = true;
     armBlankTimer();
     logEvent("lock-requested");
@@ -303,6 +373,8 @@ Item {
     Qt.callLater(function () {
       root.refreshBackground();
       root.refreshFingerprintStatus();
+      if (lockConfig.enabled && lockConfig.user && lockConfig.user.enabled === true)
+        root.refreshUserInfo();
     });
 
     return true;
@@ -312,6 +384,7 @@ Item {
     if (!root.currentlyLocked())
       return;
     lockRequested = false;
+    displayBlanked = false;
     pendingSessionLock = false;
     sessionLockStabilizeTimer.stop();
     pendingSessionLockTimer.stop();
@@ -334,10 +407,16 @@ Item {
   }
 
   function runWake() {
+    var wasBlanked = displayBlanked;
+    displayBlanked = false;
     if (!wakeProcess.running)
       wakeProcess.running = true;
     if (lockRequested)
       armBlankTimer();
+    if (wasBlanked && lockRequested && lockConfig.enabled && lockConfig.vendor && lockConfig.vendor.enabled === true && String(lockConfig.vendor.hourMode || "auto") === "auto") {
+      if (new Date().getHours() !== root.lastVendorHour)
+        root.refreshBackground();
+    }
     resumeFingerprint();
     nudgeFingerprint();
   }
@@ -442,6 +521,7 @@ Item {
   }
 
   function runBlank() {
+    displayBlanked = true;
     pauseFingerprint();
     if (!blankProcess.running)
       blankProcess.running = true;
@@ -632,9 +712,14 @@ Item {
         failedAttempts: root.failedAttempts
         inputEnabled: root.lockRequested
         loadBackground: root.locked
+        animationsPaused: root.displayBlanked
         passwordText: root.enteredPassword
         config: lockConfig
         stats: lockStats
+        strings: lockStrings
+        userUsername: root.resolvedUsername
+        userFullName: root.resolvedFullName
+        userAutoAvatarPath: root.resolvedAvatarPath
         onPasswordTextEdited: function (password) {
           root.enteredPassword = password;
         }
@@ -691,6 +776,10 @@ Item {
       passwordText: ""
       config: lockConfig
       stats: lockStats
+      strings: lockStrings
+      userUsername: root.resolvedUsername
+      userFullName: root.resolvedFullName
+      userAutoAvatarPath: root.resolvedAvatarPath
     }
 
     MouseArea {
@@ -860,6 +949,7 @@ Item {
         // opening the lid is no input that would light it.
         if (!wakeProcess.running)
           wakeProcess.running = true;
+        root.displayBlanked = false;
         root.resumeFingerprint();
         root.armBlankTimer(idleBlankTimer.resumeMs);
       } else if (slept || !root.fingerprintPaused || --ticksLeft <= 0) {
@@ -875,9 +965,108 @@ Item {
     onTriggered: root.timeoutFingerprintReach()
   }
 
+  Timer {
+    id: vendorHourTimer
+    interval: 30000
+    repeat: true
+    running: lockConfig.enabled && ((root.locked && !root.displayBlanked) || root.previewVisible) && lockConfig.vendor && lockConfig.vendor.enabled === true && String(lockConfig.vendor.hourMode || "auto") === "auto"
+    onTriggered: {
+      var nowHour = new Date().getHours();
+      if (nowHour !== root.lastVendorHour)
+        root.refreshBackground();
+    }
+  }
+
+  Timer {
+    id: vendorLoopTimer
+    interval: root.vendorLoopIntervalMs
+    repeat: true
+    running: root.vendorLoopRunning
+    onTriggered: {
+      if (!root.vendorLoopFrames || root.vendorLoopFrames.length < 2)
+        return;
+      root.vendorLoopIndex = (root.vendorLoopIndex + 1) % root.vendorLoopFrames.length;
+      var frame = root.vendorLoopFrames[root.vendorLoopIndex];
+      if (!frame || !frame.path)
+        return;
+      var nextPath = String(frame.path);
+      if (nextPath !== root.backgroundPath) {
+        root.videoPosterPath = "";
+        root.backgroundPath = nextPath;
+      }
+    }
+  }
+
+  Process {
+    id: vendorResolveProc
+    stdout: StdioCollector {
+      id: vendorResolveStdout
+      waitForEnd: true
+    }
+    onExited: function (exitCode) {
+      var v = lockConfig.vendor || {};
+      if (v.enabled !== true) {
+        root.vendorLoopFrames = [];
+        root.vendorLoopIndex = 0;
+        root.vendorLoopKey = "";
+        if (root.vendorResolveQueued) {
+          root.vendorResolveQueued = false;
+          root.refreshBackground();
+        }
+        return;
+      }
+      var applied = false;
+      if (exitCode === 0) {
+        try {
+          var parsed = JSON.parse(String(vendorResolveStdout.text || ""));
+          if (parsed && parsed.ok && parsed.imagePath && String(parsed.imagePath).charAt(0) === "/") {
+            var resolvedMode = String(parsed.hourMode || "auto");
+            var resolvedKey = String(parsed.vendorId || "") + ":" + String(parsed.styleId || "") + ":" + resolvedMode;
+            if (resolvedMode === "loop" && Array.isArray(parsed.frames) && parsed.frames.length > 0) {
+              root.vendorLoopFrames = parsed.frames;
+              root.vendorLoopIndex = 0;
+              root.vendorLoopKey = resolvedKey;
+            } else {
+              root.vendorLoopFrames = [];
+              root.vendorLoopIndex = 0;
+              root.vendorLoopKey = "";
+            }
+            var nextPath = String(parsed.imagePath);
+            var sig = resolvedMode === "loop"
+              ? ("vendor-loop:" + resolvedKey)
+              : ("vendor:" + String(parsed.vendorId || "") + ":" + String(parsed.styleId || "") + ":" + String(parsed.hour) + ":" + nextPath);
+            if (nextPath !== root.backgroundPath) {
+              root.videoPosterPath = "";
+              root.backgroundPath = nextPath;
+              root.backgroundSignature = sig;
+              root.backgroundVersion += 1;
+            } else if (sig !== root.backgroundSignature) {
+              root.backgroundSignature = sig;
+              root.backgroundVersion += 1;
+            }
+            root.refreshPoster();
+            applied = true;
+          }
+        } catch (error) {
+          console.warn("veil: failed to parse vendor resolve output:", error);
+        }
+      }
+      if (!applied) {
+        root.vendorLoopFrames = [];
+        root.vendorLoopIndex = 0;
+        root.vendorLoopKey = "";
+        root.refreshStandardBackground(false);
+      }
+      if (root.vendorResolveQueued) {
+        root.vendorResolveQueued = false;
+        root.refreshBackground();
+      }
+    }
+  }
+
   Process {
     id: readlinkProc
-    command: ["bash", "-c", "path=$(readlink -f -- \"$1\") && printf '%s\\n%s\\n' \"$path\" \"$(stat -Lc '%y:%s:%i' -- \"$path\" 2>/dev/null)\"", "_", root.currentBackgroundLink]
+    command: [root.backgroundInfoScript, root.currentBackgroundLink]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
@@ -901,10 +1090,7 @@ Item {
   Process {
     id: posterProc
     property string sourcePath: ""
-    // Use the bundled copy (identical to stock omarchy.lock's poster.sh)
-    // instead of reaching into another plugin's directory under OMARCHY_PATH;
-    // keeps this plugin self-contained.
-    command: ["bash", Qt.resolvedUrl("poster.sh").toString().replace(/^file:\/\//, ""), sourcePath]
+    command: [root.posterScript, sourcePath]
     stdout: StdioCollector {
       id: posterOutput
       waitForEnd: true
@@ -921,7 +1107,7 @@ Item {
   // Keep fprintd errors distinguishable from an explicit empty enrollment.
   Process {
     id: fingerprintCheckProc
-    command: ["bash", "-c", "if [[ -f /etc/pam.d/omarchy-lock-fingerprint ]] && command -v fprintd-list >/dev/null 2>&1; then LC_ALL=C fprintd-list \"$USER\" 2>&1; else echo no; fi"]
+    command: [root.fingerprintCheckScript]
     stdout: StdioCollector {
       id: fingerprintCheckStdout
       waitForEnd: true
@@ -941,7 +1127,7 @@ Item {
   Process {
     id: strandedLockCheckProc
     // $PPID is this shell: a crash re-execs in place, so its pid is the one to skip.
-    command: ["bash", "-c", "omarchy-hyprland-session-lock-stranded \"$PPID\""]
+    command: [root.strandedLockCheckScript]
     onExited: function (exitCode) {
       // No output to read the lock off yet.
       if (exitCode === 2)
@@ -956,12 +1142,37 @@ Item {
 
   Process {
     id: wakeProcess
-    command: ["bash", "-c", "omarchy-system-wake"]
+    command: [root.wakeScript]
   }
 
   Process {
     id: blankProcess
-    command: ["bash", "-c", "omarchy-brightness-keyboard off; omarchy-brightness-display off"]
+    command: [root.blankScript]
+  }
+
+  Process {
+    id: userInfoProc
+    command: [root.userInfoScript]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var lines = String(text || "").split("\n");
+        for (var i = 0; i < lines.length; i++) {
+          var line = lines[i];
+          var eq = line.indexOf("=");
+          if (eq <= 0)
+            continue;
+          var key = line.slice(0, eq);
+          var val = line.slice(eq + 1).trim();
+          if (key === "username" && val.length > 0)
+            root.resolvedUsername = val;
+          else if (key === "fullName")
+            root.resolvedFullName = val;
+          else if (key === "avatarPath")
+            root.resolvedAvatarPath = val;
+        }
+      }
+    }
   }
 
   Timer {
@@ -999,10 +1210,6 @@ Item {
   IdleMonitor {
     id: lockIdleMonitor
     enabled: root.lockRequested && root.blankTimerEnabled
-    // IdleMonitor.timeout is in seconds; blankAfterMs is the same run-up the
-    // idleBlankTimer uses. The old `root.blankAfterSeconds` did not exist
-    // (the property lives on lockConfig), so timeout fell to 0 and the
-    // monitor stopped reporting idle — this re-blank never fired.
     timeout: Math.max(1, root.blankAfterMs / 1000)
     respectInhibitors: false
     onIsIdleChanged: {
@@ -1050,6 +1257,7 @@ Item {
     function onScreensChanged() {
       var screens = root.realScreenCount();
       if (screens > root.knownScreenCount) {
+        root.displayBlanked = false;
         root.resumeFingerprint();
         if (root.lockRequested)
           root.armBlankTimer();
@@ -1096,6 +1304,7 @@ Item {
     knownScreenCount = realScreenCount();
     refreshBackground();
     refreshFingerprintStatus();
+    refreshUserInfo();
     checkStrandedLock();
   }
 
@@ -1130,6 +1339,7 @@ Item {
         fingerprintUnavailable: root.fingerprintUnavailable,
         authenticating: root.authenticating,
         configPath: lockConfig.path,
+        veilEnabled: lockConfig.enabled,
         blankAfterSeconds: lockConfig.blankAfterSeconds,
         blankEnabled: root.blankTimerEnabled,
         lastEvent: root.lastEvent,
@@ -1140,6 +1350,8 @@ Item {
     function preview(): string {
       root.refreshBackground();
       root.refreshFingerprintStatus();
+      if (lockConfig.enabled)
+        root.refreshUserInfo();
       root.previewVisible = true;
       return "ok";
     }

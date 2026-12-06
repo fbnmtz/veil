@@ -1,0 +1,13 @@
+module panel
+PlainText 1.0 PlainText.qml
+SectionCard 1.0 SectionCard.qml
+ColorPickerRow 1.0 ColorPickerRow.qml
+FileChooserDialog 1.0 FileChooserDialog.qml
+FilePickerRow 1.0 FilePickerRow.qml
+DropdownSelect 1.0 DropdownSelect.qml
+SearchableSelect 1.0 SearchableSelect.qml
+ThemeManagerDialog 1.0 ThemeManagerDialog.qml
+BackdropTab 1.0 BackdropTab.qml
+LoginTab 1.0 LoginTab.qml
+WidgetsTab 1.0 WidgetsTab.qml
+BehaviorTab 1.0 BehaviorTab.qml
