@@ -18,7 +18,8 @@ Item {
   readonly property string stateHome: home + "/.local/state"
   readonly property string userName: Quickshell.env("USER") || Quickshell.env("LOGNAME")
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
-  readonly property string vendorsScript: Qt.resolvedUrl("vendors.py").toString().replace(/^file:\/\//, "")
+  readonly property string vendorsScript: Qt.resolvedUrl("scripts/python/vendors.py").toString().replace(/^file:\/\//, "")
+  readonly property string posterScript: Qt.resolvedUrl("scripts/bash/poster.sh").toString().replace(/^file:\/\//, "")
   property int lastVendorHour: -1
   property bool vendorResolveQueued: false
 
@@ -985,7 +986,7 @@ Item {
   Process {
     id: posterProc
     property string sourcePath: ""
-    command: ["bash", Quickshell.env("OMARCHY_PATH") + "/shell/plugins/lock/poster.sh", sourcePath]
+    command: ["bash", root.posterScript, sourcePath]
     stdout: StdioCollector {
       id: posterOutput
       waitForEnd: true

@@ -12,7 +12,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(__file__).resolve().parents[2]
 VENDORS_DIR = BASE_DIR / "vendors"
 ALLOWED_IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp")
 VALID_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")

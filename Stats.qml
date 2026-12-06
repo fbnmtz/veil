@@ -71,7 +71,7 @@ Item {
   readonly property string netDownText: Model.rateText(root.netDown)
   readonly property string netUpText: Model.rateText(root.netUp)
 
-  readonly property string statsScript: Quickshell.env("HOME") + "/.config/omarchy/plugins/veil/stats.sh"
+  readonly property string statsScript: Qt.resolvedUrl("scripts/bash/stats.sh").toString().replace(/^file:\/\//, "")
 
   onActiveChanged: if (root.active)
     root.refreshAll()

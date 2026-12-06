@@ -36,8 +36,8 @@ Panel {
       base = Quickshell.env("HOME") + "/.config";
     return base + "/omarchy/lock.json";
   }
-  readonly property string lockctlPath: Qt.resolvedUrl("lockctl.py").toString().replace(/^file:\/\//, "")
-  readonly property string vendorsScript: Qt.resolvedUrl("vendors.py").toString().replace(/^file:\/\//, "")
+  readonly property string lockctlPath: Qt.resolvedUrl("scripts/python/lockctl.py").toString().replace(/^file:\/\//, "")
+  readonly property string vendorsScript: Qt.resolvedUrl("scripts/python/vendors.py").toString().replace(/^file:\/\//, "")
 
   property var cfg: Config.defaults()
   property string statusText: ""
@@ -60,7 +60,7 @@ Panel {
   readonly property string videoKind: String(root.setting("background", "videoKind", "intro"))
   readonly property int videoIndex: Number(root.setting("background", "videoIndex", 0))
   readonly property string videoPath: String(root.setting("background", "videoPath", ""))
-  readonly property string videoScript: Quickshell.env("HOME") + "/.config/omarchy/plugins/veil/video-path.sh"
+  readonly property string videoScript: Qt.resolvedUrl("scripts/bash/video-path.sh").toString().replace(/^file:\/\//, "")
   property string selectedVideoName: ""
 
   Process {

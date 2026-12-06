@@ -39,12 +39,12 @@ Validate the folder at any time with `omarchy plugin validate ~/.config/omarchy/
 - `LockView.qml` — the lock UI (inherited from the original, with the new widgets)
 - `LockConfig.qml` — reads and watches `~/.config/omarchy/lock.json`
 - `Presets.js` — default widgets and deep-merge helpers
-- `Stats.qml`, `StatsModel.js`, `stats.sh` — single source for widget data
+- `Stats.qml`, `StatsModel.js`, `scripts/bash/stats.sh` — single source for widget data
 - `ValueWidget.qml`, `WidgetHost.qml`, `Zone.qml` — widget rendering
 - `graphics/` — `Gauge`, `Bar`, `Pie`, `Sparkline`
-- `VideoLayer.qml`, `video-path.sh` — crisp theme image or intro/loop video
+- `VideoLayer.qml`, `scripts/bash/video-path.sh`, `scripts/bash/poster.sh` — crisp theme image, intro/loop video, and video poster frames
 - `Service.qml` — untouched original; only injects `config` and `stats` into both `LockView`s
-- `Panel.qml`, `Config.js`, `lockctl.py`, `vendors.py`, `i18n/` — bar widget that configures `lock.json` and discovers vendor customizations
+- `Panel.qml`, `Config.js`, `scripts/python/lockctl.py`, `scripts/python/vendors.py`, `i18n/` — bar widget that configures `lock.json` and discovers vendor customizations
 - `vendors/` — external lockscreen customization projects (including `dynamic-wallpaper`)
 - `CREDITS.md` — credits for bundled assets and vendored projects
 
@@ -139,7 +139,7 @@ omarchy-shell veil setValue animations.fade '240'
 omarchy-shell veil preview
 ```
 
-All writes go through `lockctl.py`, which validates key and type before touching the file; invalid values never reach it. The `i18n/en.json` and `i18n/pt-BR.json` catalogs follow the shell's language.
+All writes go through `scripts/python/lockctl.py`, which validates key and type before touching the file; invalid values never reach it. The `i18n/en.json` and `i18n/pt-BR.json` catalogs follow the shell's language.
 
 ## Zones (`zone`)
 
@@ -182,7 +182,7 @@ The **Widgets** tab lets you build your own layout without editing JSON by hand.
 ]
 ```
 
-When `widgets` exists, it defines the layout; when absent, the default set (clock, date, weather) is used. The **Reset to default widgets** button removes the key and restores the default set. `lockctl.py` validates types, zones, styles, order, colors and font size before writing, and accepts `null` for that reset.
+When `widgets` exists, it defines the layout; when absent, the default set (clock, date, weather) is used. The **Reset to default widgets** button removes the key and restores the default set. `scripts/python/lockctl.py` validates types, zones, styles, order, colors and font size before writing, and accepts `null` for that reset.
 
 ## Styles (`style`)
 
@@ -251,7 +251,7 @@ Customize the lock-screen password box. Selectable **style**:
 - `pill` — fully rounded
 - `glass` — translucent fill
 
-Customization (also in the panel's **Password** tab; written by `lockctl.py`):
+Customization (also in the panel's **Password** tab; written by `scripts/python/lockctl.py`):
 
 ```json
 "password": {
@@ -306,7 +306,7 @@ Veil supports external lockscreen customization projects placed under `vendors/`
 
 ### Adding custom vendors (`vendor.json`)
 
-Any subdirectory `vendors/<vendor-id>/` containing a `vendor.json` (`schemaVersion: 1`) is automatically discovered by `vendors.py` and listed in the **Vendors** tab. A vendor style can supply `background` (`static` file or `hourly` directory) as well as optional `widgets`, `password`, and `appearance` presets applied via `lockctl.py apply-vendor <vendor-id> <style-id>`.
+Any subdirectory `vendors/<vendor-id>/` containing a `vendor.json` (`schemaVersion: 1`) is automatically discovered by `scripts/python/vendors.py` and listed in the **Vendors** tab. A vendor style can supply `background` (`static` file or `hourly` directory) as well as optional `widgets`, `password`, and `appearance` presets applied via `scripts/python/lockctl.py apply-vendor <vendor-id> <style-id>`.
 
 ## Animation
 
