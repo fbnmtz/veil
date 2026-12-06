@@ -1004,7 +1004,7 @@ Panel {
       property string activeTab: "backdrop"
       implicitHeight: column.implicitHeight
       anchors.fill: parent
-      blocked: fileChooserDialog.opened || themeManagerDialog.opened || backdropTab.inputFocused || loginTab.inputFocused || behaviorTab.inputFocused
+      blocked: fileChooserDialog.opened || themeManagerDialog.opened || backdropTab.inputFocused || loginTab.inputFocused || widgetsTab.inputFocused || behaviorTab.inputFocused
       onCloseRequested: root.close()
       onTabRequested: function (direction) {
         root.switchPanel(direction);
@@ -1139,6 +1139,7 @@ Panel {
           }
 
           WidgetsTab {
+            id: widgetsTab
             width: column.width
             visible: keyCatcher.activeTab === "widgets"
             panelRoot: root

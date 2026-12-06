@@ -4,7 +4,7 @@
 
 Veil is a customizable lock screen and bar settings panel built from Omarchy's `omarchy.lock` plugin. Pick theme, video, or vendor backgrounds, manage Omarchy system themes, display a styled user badge, arrange up to sixteen widgets across nine zones, and customize the password input box. Authentication (PAM, fingerprint, and `WlSessionLock`) remains identical to upstream.
 
-- **Plugin ID:** `veil` (`2.2.0`)
+- **Plugin ID:** `veil` (`2.3.0`)
 - **Kinds:** `service` (lock screen) and `bar-widget` (settings panel)
 - **Config:** `~/.config/omarchy/lock.json`
 
@@ -58,7 +58,7 @@ The panel is organized into **4 tabs**:
 
 - **Backdrop** (`backdrop`): choose **Theme** (select the active system theme or any installed theme, switch/install/remove system themes from `https://omarchy.org/themes/` via **Theme Manager**, pick **Image** or **Video** `intro`/`loop`, or browse custom files with the built-in **FileChooser**) or **Vendor** (external projects under `vendors/`), plus **Blur**, **Dim**, and **Scrim**.
 - **Login** (`login`): shared live centerpiece preview (`UserBadge` + password box) with **Password** (style, size, radius, border, padding, font scale, color swatches) and **User** (enable, photo/name toggles, `above`/`card`/`compact` layout, avatar shape/size, identity source, photo FileChooser, colors).
-- **Widgets** (`widgets`): filter by zone/status, reset to defaults, toggle clock seconds, and configure each widget's position, pixel size, and color.
+- **Widgets** (`widgets`): live widget preview + clickable 3×3 zone mini-map, compatible visual style picker (`text`, `card`, `gauge`, `pie`, `bar`, `bars`, `sparkline`), position, order, pixel/hero size, clock seconds, currency pair, preset/custom hex color, and zone/status filtering.
 - **Behavior** (`behavior`): **Motion & Effects** (animations, clock glint, fade duration) and **Screen Blanking** (`30 s`, `1 min`, `3 min`, `5 min`, or custom seconds).
 
 ### IPC commands
@@ -181,7 +181,7 @@ Changes to `lock.json` hot-reload without restarting the shell. All writes from 
 ### Widgets & Zones
 
 - **Zones:** `top-left`, `top-center`, `top-right`, `left`, `right`, `bottom-left`, `bottom-center`, `bottom-right`, `belly`.
-- **Styles:** `text` (default), `card`, `gauge`, `pie`, `bar`, `sparkline`.
+- **Styles:** `text` (default), `card`, `gauge`, `pie`, `bar`, `bars`, `sparkline` (charts/gauges apply to metric and history widgets and fall back cleanly to `card` on text-only widgets).
 
 | `type` | Data | Default | Note |
 |---|---|---|---|

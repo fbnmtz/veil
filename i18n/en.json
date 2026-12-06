@@ -259,5 +259,20 @@
   "themeManager.statusInstalled": "Installed theme: %1",
   "themeManager.statusRemoving": "Removing theme: %1…",
   "themeManager.statusRemoved": "Removed theme: %1",
-  "themeManager.actionFailed": "Theme operation failed."
+  "themeManager.actionFailed": "Theme operation failed.",
+  "widget.style.text": "Text",
+  "widget.style.card": "Card",
+  "widget.style.gauge": "Gauge",
+  "widget.style.pie": "Pie",
+  "widget.style.bar": "Bar",
+  "widget.style.bars": "Bars",
+  "widget.style.sparkline": "Line",
+  "widgets.styleLabel": "Display style",
+  "widgets.zoneMapHint": "Screen zones (click to move)",
+  "widgets.disabledTag": "off",
+  "widgets.order": "Order",
+  "widgets.heroSize": "Hero display size",
+  "widgets.currencyFrom": "From (ISO)",
+  "widgets.currencyTo": "To (ISO)",
+  "widgets.customHex": "Custom hex color"
 }

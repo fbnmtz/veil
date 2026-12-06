@@ -6,7 +6,7 @@
 
 Veil é uma tela de bloqueio personalizável e um painel de configurações na barra criado a partir do plugin `omarchy.lock` do Omarchy. Escolha fundos de tema, vídeo ou vendors, gerencie temas do sistema Omarchy, exiba um cartão/crachá de usuário estilizado, organize até dezesseis widgets em nove zonas e personalize a caixa de senha. A autenticação (PAM, impressão digital e `WlSessionLock`) continua idêntica à original.
 
-- **ID do plugin:** `veil` (`2.2.0`)
+- **ID do plugin:** `veil` (`2.3.0`)
 - **Tipos:** `service` (tela de bloqueio) e `bar-widget` (painel de configurações)
 - **Configuração:** `~/.config/omarchy/lock.json`
 
@@ -60,7 +60,7 @@ O painel é organizado em **4 abas**:
 
 - **Fundo** (`backdrop`): escolha **Tema** (use o tema ativo do sistema ou qualquer tema instalado, troque/instale/remova temas do sistema via `https://omarchy.org/themes/` no **Gerenciador de Temas**, escolha **Imagem** ou **Vídeo** `intro`/`loop`, ou selecione arquivos personalizados com o **FileChooser** integrado) ou **Vendor** (projetos externos em `vendors/`), além de **Desfoque**, **Escurecimento** e **Véu**.
 - **Login** (`login`): prévia central compartilhada ao vivo (`UserBadge` + caixa de senha) com **Senha** (estilo, tamanho, raio, borda, espaçamento interno, escala da fonte e cores) e **Usuário** (ativar, mostrar foto/nome, layout `above`/`card`/`compact`, formato/tamanho do avatar, origem da identidade, FileChooser de foto e cores).
-- **Widgets** (`widgets`): filtre por zona ou status, restaure os padrões, ative segundos no relógio e configure posição, tamanho em pixels e cor de cada widget.
+- **Widgets** (`widgets`): prévia ao vivo do widget + minimapa clicável de 3×3 zonas, seletor de estilo visual compatível (`text`, `card`, `gauge`, `pie`, `bar`, `bars`, `sparkline`), posição, ordem, tamanho em px/hero, segundos no relógio, par de câmbio, cor predefinida ou hex personalizada e filtros por zona/status.
 - **Comportamento** (`behavior`): **Movimento e Efeitos** (animações, glint do relógio, duração do fade) e **Desligamento da Tela** (`30 s`, `1 min`, `3 min`, `5 min` ou segundos personalizados).
 
 ### Comandos IPC
@@ -183,7 +183,7 @@ Alterações em `lock.json` são recarregadas na hora sem reiniciar o shell. Tod
 ### Widgets e Zonas
 
 - **Zonas:** `top-left`, `top-center`, `top-right`, `left`, `right`, `bottom-left`, `bottom-center`, `bottom-right`, `belly`.
-- **Estilos:** `text` (padrão), `card`, `gauge`, `pie`, `bar`, `sparkline`.
+- **Estilos:** `text` (padrão), `card`, `gauge`, `pie`, `bar`, `bars`, `sparkline` (gráficos/medidores se aplicam a widgets métricos e de histórico, fazendo fallback para `card` nos demais).
 
 | `type` | Dado | Padrão | Observação |
 |---|---|---|---|

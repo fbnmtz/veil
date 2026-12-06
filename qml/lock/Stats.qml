@@ -42,7 +42,12 @@ Item {
   property real cpu: 0
   property real memory: 0
   property real disk: 0
+  property int cpuCores: 1
+  property real loadPercent: 0
   property var cpuHistory: []
+  property var memoryHistory: []
+  property var loadHistory: []
+  property var netHistory: []
   property real lastIdle: -1
   property real lastTotal: -1
   property string ipAddress: ""

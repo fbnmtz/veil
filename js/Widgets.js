@@ -1,6 +1,5 @@
-// Widget catalog and non-destructive editing helpers for the veil panel.
-// The panel never writes here: every change goes through lockctl.py, which
-// validates the whole `widgets` array before touching lock.json.
+// Widget catalog, style compatibility, and non-destructive editing helpers.
+// The panel never writes lock.json directly: every change goes through lockctl.py.
 
 function types() {
   return [
@@ -8,6 +7,73 @@ function types() {
     "currency", "notifications", "uptime", "ip", "hostname", "load",
     "diskFree", "memoryUsed", "network"
   ]
+}
+
+function allStyles() {
+  return ["text", "card", "gauge", "pie", "bar", "bars", "sparkline"]
+}
+
+function supportedStyles(type) {
+  switch (type) {
+    case "cpu":
+    case "memory":
+    case "memoryUsed":
+    case "load":
+      return ["text", "card", "gauge", "pie", "bar", "bars", "sparkline"]
+    case "disk":
+    case "diskFree":
+    case "battery":
+      return ["text", "card", "gauge", "pie", "bar"]
+    case "network":
+      return ["text", "card", "bars", "sparkline"]
+    default:
+      return ["text", "card"]
+  }
+}
+
+function effectiveStyle(type, style) {
+  var s = String(style || "text")
+  var allowed = supportedStyles(type)
+  if (allowed.indexOf(s) >= 0) return s
+  return s === "text" ? "text" : "card"
+}
+
+function isGraphicStyle(style) {
+  return style === "gauge" || style === "pie" || style === "bar" || style === "bars" || style === "sparkline"
+}
+
+function widgetIcon(type) {
+  switch (type) {
+    case "clock": return "󰥔"
+    case "date": return "󰃭"
+    case "weather": return "󰖐"
+    case "cpu": return "󰍛"
+    case "memory": return "󰘚"
+    case "memoryUsed": return "󰑭"
+    case "disk": return "󰋊"
+    case "diskFree": return "󰆼"
+    case "battery": return "󰁹"
+    case "currency": return "󰇁"
+    case "notifications": return "󰂚"
+    case "uptime": return "󱑆"
+    case "ip": return "󰩟"
+    case "hostname": return "󰟀"
+    case "load": return "󰓅"
+    case "network": return "󰖩"
+    default: return "󰓚"
+  }
+}
+
+function styleIcon(style) {
+  switch (style) {
+    case "card": return "󰝣"
+    case "gauge": return "󰓅"
+    case "pie": return "󰄨"
+    case "bar": return "󰿖"
+    case "bars": return "󰄪"
+    case "sparkline": return "󰄧"
+    default: return "󰊄"
+  }
 }
 
 function zones() {
@@ -20,10 +86,15 @@ function defaultZone(type) {
     case "memory":
     case "disk":
     case "battery":
+    case "load":
+    case "memoryUsed":
+    case "diskFree":
       return "top-right"
     case "notifications":
     case "uptime":
     case "ip":
+    case "hostname":
+    case "network":
       return "bottom-right"
     default:
       return "bottom-center"
@@ -97,8 +168,21 @@ function setZone(list, type, zone, preset) {
   return withPatch(list, type, preset, { zone: zone })
 }
 
+function setStyle(list, type, style, preset) {
+  return withPatch(list, type, preset, { style: effectiveStyle(type, style) })
+}
+
 function setFontPx(list, type, value, preset) {
   return withPatch(list, type, preset, { fontPx: value > 0 ? value : null })
+}
+
+function setHero(list, type, hero, preset) {
+  return withPatch(list, type, preset, { size: hero ? "hero" : null })
+}
+
+function setOrder(list, type, order, preset) {
+  var clamped = Math.max(0, Math.min(99, Math.round(Number(order) || 0)))
+  return withPatch(list, type, preset, { order: clamped })
 }
 
 function setColor(list, type, value, preset) {

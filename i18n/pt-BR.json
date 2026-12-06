@@ -130,5 +130,20 @@
   "password.borderColor": "Cor da borda",
   "password.textColor": "Cor do texto",
   "password.placeholderColor": "Cor do placeholder",
-  "password.themeColor": "tema / vazio"
+  "password.themeColor": "tema / vazio",
+  "widget.style.text": "Texto",
+  "widget.style.card": "Cartão",
+  "widget.style.gauge": "Medidor",
+  "widget.style.pie": "Pizza",
+  "widget.style.bar": "Barra",
+  "widget.style.bars": "Colunas",
+  "widget.style.sparkline": "Linha",
+  "widgets.styleLabel": "Estilo de exibição",
+  "widgets.zoneMapHint": "Zonas da tela (clique para mover)",
+  "widgets.disabledTag": "desligado",
+  "widgets.order": "Ordem",
+  "widgets.heroSize": "Tamanho destaque (hero)",
+  "widgets.currencyFrom": "De (ISO)",
+  "widgets.currencyTo": "Para (ISO)",
+  "widgets.customHex": "Cor hex personalizada"
 }

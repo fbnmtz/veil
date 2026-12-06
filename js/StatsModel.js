@@ -21,6 +21,13 @@ function clampPercent(value) {
   return Math.max(0, Math.min(100, parsed))
 }
 
+function pushSample(list, value, limit) {
+  var next = Array.isArray(list) ? list.slice() : []
+  next.push(number(value, 0))
+  while (next.length > (limit || 14)) next.shift()
+  return next
+}
+
 function assign(root, text) {
   var data = parseLines(text)
   var idle = number(data.cpu_idle, -1)
@@ -40,12 +47,11 @@ function assign(root, text) {
   root.disk = clampPercent(data.disk)
   root.ipAddress = data.ip || ""
   root.uptimeSeconds = number(data.uptime, 0)
-
-  root.cpuHistory.push(root.cpu)
-  while (root.cpuHistory.length > 12) root.cpuHistory.shift()
+  root.cpuCores = Math.max(1, Math.round(number(data.cpuCores, 1)))
 
   root.hostname = data.hostname || ""
   root.load1 = number(data.load, 0)
+  root.loadPercent = clampPercent(root.load1 / root.cpuCores * 100)
   root.diskFreeBytes = number(data.diskFree, 0)
   root.memTotalKb = number(data.memTotal, 0)
   root.memAvailKb = number(data.memAvail, 0)
@@ -61,6 +67,12 @@ function assign(root, text) {
   root.lastRx = rx
   root.lastTx = tx
   root.lastNetAt = now
+
+  // Reassign fresh array references so QML chart bindings repaint on every sample.
+  root.cpuHistory = pushSample(root.cpuHistory, root.cpu, 14)
+  root.memoryHistory = pushSample(root.memoryHistory, root.memory, 14)
+  root.loadHistory = pushSample(root.loadHistory, root.loadPercent, 14)
+  root.netHistory = pushSample(root.netHistory, Math.round((root.netDown + root.netUp) / 1024), 14)
 }
 
 function bytesText(bytes) {

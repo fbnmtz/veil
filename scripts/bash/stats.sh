@@ -29,6 +29,9 @@ host=$(hostname -s 2>/dev/null)
 load1=$(awk '{ gsub(/,/, "."); print $1; exit }' /proc/loadavg 2>/dev/null)
 [[ -n $load1 ]] || load1=0
 
+cpu_cores=$(nproc 2>/dev/null)
+[[ -n $cpu_cores && $cpu_cores -gt 0 ]] || cpu_cores=1
+
 disk_free=$(df -PB1 / 2>/dev/null | awk 'NR == 2 { print $4 }')
 [[ -n $disk_free ]] || disk_free=0
 
@@ -57,5 +60,5 @@ address=$(ip -j route get 1.1.1.1 2>/dev/null | jq -r '.[0].prefsrc // empty' 2>
 
 printf 'cpu_idle=%s\ncpu_total=%s\nmemory=%s\ndisk=%s\nuptime=%s\nip=%s\n' \
   "$cpu_idle" "$cpu_total" "$memory" "$disk" "$uptime" "$address"
-printf 'hostname=%s\nload=%s\ndiskFree=%s\nmemTotal=%s\nmemAvail=%s\nnetRx=%s\nnetTx=%s\n' \
-  "$host" "$load1" "$disk_free" "$mem_total" "$mem_avail" "$net_rx" "$net_tx"
+printf 'hostname=%s\nload=%s\ncpuCores=%s\ndiskFree=%s\nmemTotal=%s\nmemAvail=%s\nnetRx=%s\nnetTx=%s\n' \
+  "$host" "$load1" "$cpu_cores" "$disk_free" "$mem_total" "$mem_avail" "$net_rx" "$net_tx"

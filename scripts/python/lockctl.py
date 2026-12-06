@@ -87,7 +87,7 @@ ZONES = {
     "top-left", "top-center", "top-right", "left", "right",
     "bottom-left", "bottom-center", "bottom-right", "belly",
 }
-STYLES = {"text", "card", "gauge", "pie", "bar", "sparkline"}
+STYLES = {"text", "card", "gauge", "pie", "bar", "bars", "sparkline"}
 
 
 def config_path() -> Path:
@@ -214,7 +214,9 @@ def as_widgets(value):
                 raise ValueError("invalid widget size")
             entry["size"] = item["size"]
         if "color" in item:
-            entry["color"] = as_color(item["color"])
+            color = as_color_or_empty(item["color"])
+            if color:
+                entry["color"] = color
         if "fontPx" in item:
             entry["fontPx"] = as_int(item["fontPx"], 1, 500)
         result.append(entry)
