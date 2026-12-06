@@ -6,7 +6,7 @@
 
 Veil é uma tela de bloqueio personalizável e um painel de configurações na barra criado a partir do plugin `omarchy.lock` do Omarchy. Escolha fundos de tema, vídeo ou vendors, gerencie temas do sistema Omarchy, exiba um cartão/crachá de usuário estilizado, organize até dezesseis widgets em nove zonas e personalize a caixa de senha. A autenticação (PAM, impressão digital e `WlSessionLock`) continua idêntica à original.
 
-- **ID do plugin:** `veil` (`2.6.0`)
+- **ID do plugin:** `veil` (`2.6.1`)
 - **Tipos:** `service` (tela de bloqueio) e `bar-widget` (painel de configurações)
 - **Configuração:** `~/.config/omarchy/lock.json` — o único arquivo de configuração que este plugin escreve; pôsteres de vídeo ficam em cache em `~/.cache/omarchy/lock-poster`
 
@@ -47,7 +47,7 @@ Como `manifest.json` declara `omarchy.clonedFrom: "omarchy.lock"`, as chamadas d
 - `js/` — valores padrão de configuração, presets e modelos de estado
 - `scripts/python/` — `lockctl.py` (gravador validado da configuração), `vendors.py` (descoberta/resolvedor de vendors), `themes_catalog.py` (parser do catálogo `omarchy.org/themes/`)
 - `scripts/bash/` — scripts auxiliares para estatísticas do sistema, temas, caminhos de mídia, perfil do usuário, verificações de PAM/lock e ações de tela/despertar
-- `vendors/` — pacotes externos de personalização da tela de bloqueio (inclui [`vendors/dynamic-wallpaper/`](vendors/dynamic-wallpaper/README.md) e [`vendors/operating-systems/`](vendors/operating-systems/README.md))
+- `vendors/` — pacotes externos de personalização da tela de bloqueio (inclui [`vendors/dynamic-wallpaper/`](vendors/dynamic-wallpaper/README.md))
 - `i18n/` — catálogo de traduções (`en.json`, com fallback `pt-BR.json`)
 - [`CREDITS.md`](CREDITS.md) — licenças e atribuições dos assets incluídos e projetos em `vendors/`
 
@@ -115,14 +115,6 @@ Inclui **25 pacotes por hora do dia**, cada um com 24 imagens horárias (`0`–`
 ![Dynamic Wallpaper — 25 estilos incluídos](screenshots/vendor-dynamic-wallpaper.jpg)
 
 `aurora` · `beach` · `bitday` · `chihuahuan` · `cliffs` · `colony` · `desert` · `earth` · `exodus` · `factory` · `firewatch` · `forest` · `gradient` · `home` · `island` · `lake` · `lakeside` · `market` · `mojave` · `moon` · `mountains` · `room` · `sahara` · `street` · `tokyo`
-
-### Vendor incluído: `operating-systems`
-
-- **Documentação:** [`vendors/operating-systems/README.md`](vendors/operating-systems/README.md)
-
-Inclui **12 réplicas completas de telas de login e bloqueio de SOs**, cada uma trazendo papel de parede em `1920×1080`, fonte e pesos coordenados, caixa de senha, crachá de usuário (preservando sua foto/nome personalizados) e posicionamento de widgets:
-
-`win11` · `win10` · `win7` · `win98` · `macos` · `gnome` · `kde` · `cinnamon` · `unity` · `xfce` · `deepin` · `omarchy`
 
 ### Adicionando vendors personalizados (`vendor.json`)
 
@@ -228,7 +220,7 @@ Quando `widgets` é omitido de `lock.json`, o conjunto padrão (`clock`, `date`,
 
 ### Caixa de senha (`password`)
 
-- `style`: `outline` (padrão), `filled`, `underline`, `minimal`, `pill`, `glass` em **Login → Senha** (estilos de SO aplicados pelo vendor `operating-systems` continuam suportados em `lock.json`).
+- `style`: `outline` (padrão), `filled`, `underline`, `minimal`, `pill`, `glass` em **Login → Senha** (estilos adicionais aplicados por vendors personalizados continuam suportados em `lock.json`).
 - `width` `200`–`1200`, `height` `32`–`200`, `radius` `-1` (tema) ou `0`–`200` (`pill` usa `height / 2`), `borderWidth` `-1` (padrão do estilo) ou `0`–`12`, `padding` `0`–`60`, `fontScale` `0.5`–`2.0`.
 - Cores (`background`, `borderColor`, `textColor`, `placeholderColor`): `""` segue o tema; aceita `#RGB`, `#RRGGBB` ou `#AARRGGBB`.
 
@@ -236,7 +228,7 @@ Quando `widgets` é omitido de `lock.json`, o conjunto padrão (`clock`, `date`,
 
 - `nameMode`: `"auto"` (nome completo GECOS do sistema, com fallback para `$USER`), `"username"` ou `"custom"` (`customName`).
 - `avatarPath`: `""` procura `~/.face`, `~/.face.icon` e `/var/lib/AccountsService/icons/$USER`, usando um crachá com monograma como fallback; ou escolha qualquer imagem pelo FileChooser.
-- `layout`: `"above"` (empilhado), `"card"` ou `"compact"` (pílula horizontal) em **Login → Usuário** (layouts de SO aplicados pelo vendor `operating-systems` continuam suportados em `lock.json`).
+- `layout`: `"above"` (empilhado), `"card"` ou `"compact"` (pílula horizontal) em **Login → Usuário** (layouts adicionais aplicados por vendors personalizados continuam suportados em `lock.json`).
 - `avatarShape`: `"circle"`, `"rounded"` ou `"square"`.
 - `avatarSize` `24`–`180`, `borderWidth` `0`–`8`, `fontScale` `0.6`–`2.0`, `spacing` `4`–`64`.
 

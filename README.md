@@ -4,7 +4,7 @@
 
 Veil is a customizable lock screen and bar settings panel built from Omarchy's `omarchy.lock` plugin. Pick theme, video, or vendor backgrounds, manage Omarchy system themes, display a styled user badge, arrange up to sixteen widgets across nine zones, and customize the password input box. Authentication (PAM, fingerprint, and `WlSessionLock`) remains identical to upstream.
 
-- **Plugin ID:** `veil` (`2.6.0`)
+- **Plugin ID:** `veil` (`2.6.1`)
 - **Kinds:** `service` (lock screen) and `bar-widget` (settings panel)
 - **Config:** `~/.config/omarchy/lock.json` — the only config file this plugin writes; video posters are cached under `~/.cache/omarchy/lock-poster`
 
@@ -45,7 +45,7 @@ Because `manifest.json` declares `omarchy.clonedFrom: "omarchy.lock"`, lock call
 - `js/` — configuration defaults, presets, and state models
 - `scripts/python/` — `lockctl.py` (validated config writer), `vendors.py` (vendor discovery/resolver), `themes_catalog.py` (`omarchy.org/themes/` catalog parser)
 - `scripts/bash/` — helper scripts for system stats, themes, media paths, user profile, PAM/lock checks, and wake/blank actions
-- `vendors/` — external lock screen customization packages (includes [`vendors/dynamic-wallpaper/`](vendors/dynamic-wallpaper/README.md) and [`vendors/operating-systems/`](vendors/operating-systems/README.md))
+- `vendors/` — external lock screen customization packages (includes [`vendors/dynamic-wallpaper/`](vendors/dynamic-wallpaper/README.md))
 - `i18n/` — translation catalog (`en.json`, with `pt-BR.json` fallback)
 - [`CREDITS.md`](CREDITS.md) — licensing and attribution for bundled assets and vendored projects
 
@@ -113,14 +113,6 @@ Includes **25 time-of-day packs**, each with 24 hourly images (`0`–`23`). In `
 ![Dynamic Wallpaper — 25 included styles](screenshots/vendor-dynamic-wallpaper.jpg)
 
 `aurora` · `beach` · `bitday` · `chihuahuan` · `cliffs` · `colony` · `desert` · `earth` · `exodus` · `factory` · `firewatch` · `forest` · `gradient` · `home` · `island` · `lake` · `lakeside` · `market` · `mojave` · `moon` · `mountains` · `room` · `sahara` · `street` · `tokyo`
-
-### Bundled vendor: `operating-systems`
-
-- **Documentation:** [`vendors/operating-systems/README.md`](vendors/operating-systems/README.md)
-
-Includes **12 complete OS login & lock screen replicas**, each shipping a `1920×1080` wallpaper, coordinated font family & weights, password box, user badge layout (while preserving your custom photo/name), and widget placement:
-
-`win11` · `win10` · `win7` · `win98` · `macos` · `gnome` · `kde` · `cinnamon` · `unity` · `xfce` · `deepin` · `omarchy`
 
 ### Adding custom vendors (`vendor.json`)
 
@@ -226,7 +218,7 @@ When `widgets` is omitted from `lock.json`, the default set (`clock`, `date`, `w
 
 ### Password input (`password`)
 
-- `style`: `outline` (default), `filled`, `underline`, `minimal`, `pill`, `glass` in **Login → Password** (OS-specific styles applied by the `operating-systems` vendor remain supported in `lock.json`).
+- `style`: `outline` (default), `filled`, `underline`, `minimal`, `pill`, `glass` in **Login → Password** (additional preset styles applied by custom vendors remain supported in `lock.json`).
 - `width` `200`–`1200`, `height` `32`–`200`, `radius` `-1` (theme) or `0`–`200` (`pill` uses `height / 2`), `borderWidth` `-1` (style default) or `0`–`12`, `padding` `0`–`60`, `fontScale` `0.5`–`2.0`.
 - Colors (`background`, `borderColor`, `textColor`, `placeholderColor`): `""` follows the theme; accepts `#RGB`, `#RRGGBB`, or `#AARRGGBB`.
 
@@ -234,7 +226,7 @@ When `widgets` is omitted from `lock.json`, the default set (`clock`, `date`, `w
 
 - `nameMode`: `"auto"` (OS GECOS full name, falling back to `$USER`), `"username"`, or `"custom"` (`customName`).
 - `avatarPath`: `""` probes `~/.face`, `~/.face.icon`, and `/var/lib/AccountsService/icons/$USER`, falling back to a monogram badge; or pick any image via the FileChooser.
-- `layout`: `"above"` (stacked), `"card"`, or `"compact"` (horizontal pill) in **Login → User** (OS-specific layouts applied by the `operating-systems` vendor remain supported in `lock.json`).
+- `layout`: `"above"` (stacked), `"card"`, or `"compact"` (horizontal pill) in **Login → User** (additional preset layouts applied by custom vendors remain supported in `lock.json`).
 - `avatarShape`: `"circle"`, `"rounded"`, or `"square"`.
 - `avatarSize` `24`–`180`, `borderWidth` `0`–`8`, `fontScale` `0.6`–`2.0`, `spacing` `4`–`64`.
 
