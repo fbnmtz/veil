@@ -160,6 +160,8 @@ Column {
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             cache: true
+            sourceSize.width: previewFrame.width > 0 ? Math.min(1024, Math.round(previewFrame.width * 2)) : 512
+            sourceSize.height: previewFrame.height > 0 ? Math.min(1024, Math.round(previewFrame.height * 2)) : 320
             source: previewFrame.slot0Source
             onStatusChanged: {
               if (status === Image.Ready && previewFrame.pendingSlot === "0") {
@@ -176,6 +178,8 @@ Column {
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
             cache: true
+            sourceSize.width: previewFrame.width > 0 ? Math.min(1024, Math.round(previewFrame.width * 2)) : 512
+            sourceSize.height: previewFrame.height > 0 ? Math.min(1024, Math.round(previewFrame.height * 2)) : 320
             source: previewFrame.slot1Source
             onStatusChanged: {
               if (status === Image.Ready && previewFrame.pendingSlot === "1") {
@@ -236,7 +240,7 @@ Column {
             width: parent.width
             spacing: Style.space(4)
 
-            SearchableDropdown {
+            SearchableSelect {
               id: themePicker
               anchors.verticalCenter: parent.verticalCenter
               width: Math.max(0, parent.width - (applyThemeBtn.visible ? applyThemeBtn.width + Style.space(4) : 0) - manageThemesBtn.width - Style.space(4))
@@ -293,7 +297,7 @@ Column {
             visible: !root.isVideoMedia
             spacing: Style.space(6)
 
-            SearchableDropdown {
+            SearchableSelect {
               id: themeImagePicker
               width: parent.width
               showLabel: false
@@ -347,7 +351,7 @@ Column {
               }
             }
 
-            Dropdown {
+            DropdownSelect {
               width: parent.width
               visible: root.panelRoot ? (root.panelRoot.videoKind !== "file" && root.panelRoot.themeVideoOptions.length > 0) : false
               showLabel: false
@@ -423,7 +427,7 @@ Column {
             text: root.strings ? root.strings.t("vendors.noVendors") : ""
           }
 
-          Dropdown {
+          DropdownSelect {
             width: parent.width
             visible: root.panelRoot ? root.panelRoot.vendorCatalog.length > 0 : false
             showLabel: false

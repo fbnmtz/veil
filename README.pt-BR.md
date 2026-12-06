@@ -118,9 +118,8 @@ Inclui **25 pacotes por hora do dia**, cada um com 24 imagens horárias (`0`–`
 ### Vendor incluído: `operating-systems`
 
 - **Documentação:** [`vendors/operating-systems/README.md`](vendors/operating-systems/README.md)
-- **Capturas de referência:** `vendors/operating-systems/references/`
 
-Inclui **12 réplicas completas de telas de login e bloqueio de SOs**, cada uma trazendo papel de parede autêntico em `1920×1080`, fonte e pesos coordenados, caixa de senha, crachá de usuário (preservando sua foto/nome personalizados) e posicionamento de widgets:
+Inclui **12 réplicas completas de telas de login e bloqueio de SOs**, cada uma trazendo papel de parede em `1920×1080`, fonte e pesos coordenados, caixa de senha, crachá de usuário (preservando sua foto/nome personalizados) e posicionamento de widgets:
 
 `win11` · `win10` · `win7` · `win98` · `macos` · `gnome` · `kde` · `cinnamon` · `unity` · `xfce` · `deepin` · `omarchy`
 

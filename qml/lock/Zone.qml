@@ -9,6 +9,7 @@ Item {
   property string name: "bottom-center"
   property var config: null
   property var stats: null
+  property var strings: null
   property var lockConfig: null
   property bool active: true
   property real margin: Style.space(18)
@@ -99,6 +100,7 @@ Item {
         align: root.align
         config: modelData
         stats: root.stats
+        strings: root.strings
         lockConfig: root.lockConfig
         unit: root.unit
       }

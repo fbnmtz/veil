@@ -45,6 +45,8 @@ Panel {
   property var cfg: Config.defaults()
   property string statusText: ""
   property string lastKey: ""
+  property string lastAction: ""
+  property string lastStatusArg: ""
   property bool writing: false
   property var pendingWrites: []
 
@@ -685,11 +687,14 @@ Panel {
   }
 
   function applyVendorCustomizations(vendorId, styleId) {
+    var styleObj = root.activeVendorStyleObj();
+    var styleLabel = styleObj ? String(styleObj.label || styleId || "") : String(styleId || "");
     root.pendingWrites.push({
       action: "apply-vendor",
       key: "vendor",
       vendorId: String(vendorId || ""),
-      styleId: String(styleId || "")
+      styleId: String(styleId || ""),
+      statusArg: styleLabel
     });
     root.flushWrites();
   }
@@ -711,6 +716,8 @@ Panel {
       return;
     var next = root.pendingWrites.shift();
     root.lastKey = next.key;
+    root.lastAction = next.action;
+    root.lastStatusArg = String(next.statusArg || "");
     root.writing = true;
     if (next.action === "apply-vendor")
       setProc.command = ["python3", root.lockctlPath, "apply-vendor", next.vendorId, next.styleId];
@@ -753,6 +760,8 @@ Panel {
     }
     onExited: function (code) {
       root.writing = false;
+      if (code === 0 && root.lastAction === "apply-vendor" && root.lastStatusArg.length > 0)
+        root.statusText = strings.t("vendors.applied").arg(root.lastStatusArg);
       root.flushWrites();
     }
   }

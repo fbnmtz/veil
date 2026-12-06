@@ -116,9 +116,8 @@ Includes **25 time-of-day packs**, each with 24 hourly images (`0`–`23`). In `
 ### Bundled vendor: `operating-systems`
 
 - **Documentation:** [`vendors/operating-systems/README.md`](vendors/operating-systems/README.md)
-- **Reference captures:** `vendors/operating-systems/references/`
 
-Includes **12 complete OS login & lock screen replicas**, each shipping an authentic `1920×1080` wallpaper, coordinated font family & weights, password box, user badge layout (while preserving your custom photo/name), and widget placement:
+Includes **12 complete OS login & lock screen replicas**, each shipping a `1920×1080` wallpaper, coordinated font family & weights, password box, user badge layout (while preserving your custom photo/name), and widget placement:
 
 `win11` · `win10` · `win7` · `win98` · `macos` · `gnome` · `kde` · `cinnamon` · `unity` · `xfce` · `deepin` · `omarchy`
 

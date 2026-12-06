@@ -18,12 +18,14 @@ Item {
   property int failedAttempts: 0
   property bool inputEnabled: true
   property bool loadBackground: true
+  property bool animationsPaused: false
   property string passwordText: ""
   property bool syncingPasswordText: false
 
   // Injected by Service.qml: user config, stats, and resolved user profile.
   property var config: null
   property var stats: null
+  property var strings: null
   property string userUsername: ""
   property string userFullName: ""
   property string userAutoAvatarPath: ""
@@ -35,13 +37,6 @@ Item {
   // No pre-configured models; zones use the default layout.
   function zoneGeometry(name) {
     return null;
-  }
-
-  onLoadBackgroundChanged: {
-    if (stats)
-      stats.active = root.loadBackground;
-    if (root.loadBackground && stats)
-      stats.refreshAll();
   }
 
   readonly property bool veilEnabled: !root.config || root.config.enabled !== false
@@ -99,7 +94,7 @@ Item {
     return isFinite(value) ? Math.max(0, Math.min(1, value)) : 0.35;
   }
   readonly property bool scrimVisible: root.veilEnabled && (!root.config || root.config.background.scrim !== false)
-  readonly property bool glintVisible: root.veilEnabled && root.loadBackground && !Style.reduceMotion && (!root.config || (root.config.animations.enabled !== false && root.config.animations.glint !== false && root.config.background.animation === "glint"))
+  readonly property bool glintVisible: root.veilEnabled && root.loadBackground && !root.animationsPaused && !Style.reduceMotion && (!root.config || (root.config.animations.enabled !== false && root.config.animations.glint !== false && root.config.background.animation === "glint"))
 
   signal submitPassword(string password)
   signal passwordTextEdited(string password)
@@ -231,6 +226,7 @@ Item {
       geometry: root.zoneGeometry("top-left")
       config: root.config
       stats: root.stats
+      strings: root.strings
       lockConfig: root.config
       active: root.loadBackground
     }
@@ -239,6 +235,7 @@ Item {
       geometry: root.zoneGeometry("top-center")
       config: root.config
       stats: root.stats
+      strings: root.strings
       lockConfig: root.config
       active: root.loadBackground
     }
@@ -247,6 +244,7 @@ Item {
       geometry: root.zoneGeometry("top-right")
       config: root.config
       stats: root.stats
+      strings: root.strings
       lockConfig: root.config
       active: root.loadBackground
     }
@@ -255,6 +253,7 @@ Item {
       geometry: root.zoneGeometry("left")
       config: root.config
       stats: root.stats
+      strings: root.strings
       lockConfig: root.config
       active: root.loadBackground
     }
@@ -263,6 +262,7 @@ Item {
       geometry: root.zoneGeometry("right")
       config: root.config
       stats: root.stats
+      strings: root.strings
       lockConfig: root.config
       active: root.loadBackground
     }
@@ -271,6 +271,7 @@ Item {
       geometry: root.zoneGeometry("belly")
       config: root.config
       stats: root.stats
+      strings: root.strings
       lockConfig: root.config
       active: root.loadBackground
     }
@@ -279,6 +280,7 @@ Item {
       geometry: root.zoneGeometry("bottom-left")
       config: root.config
       stats: root.stats
+      strings: root.strings
       lockConfig: root.config
       active: root.loadBackground
     }
@@ -287,6 +289,7 @@ Item {
       geometry: root.zoneGeometry("bottom-center")
       config: root.config
       stats: root.stats
+      strings: root.strings
       lockConfig: root.config
       active: root.loadBackground
     }
@@ -295,6 +298,7 @@ Item {
       geometry: root.zoneGeometry("bottom-right")
       config: root.config
       stats: root.stats
+      strings: root.strings
       lockConfig: root.config
       active: root.loadBackground
     }

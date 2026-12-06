@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "name": "Operating Systems",
-  "author": "Veil (reference-matched from genuine OS login screenshots)",
-  "license": "MIT (vendor.json); wallpapers & reference screenshots belong to their respective OS projects",
+  "author": "Veil (reference-matched from OS login screens)",
+  "license": "MIT (vendor.json); OS wallpapers belong to their respective OS projects (verify redistribution rights before mirror/packaging)",
   "category": "desktop",
-  "description": "Pixel-faithful recreations of iconic desktop OS lock & login screens — matched against reference screenshots in references/.",
+  "description": "Pixel-faithful recreations of iconic desktop OS lock and login screens with matched typography, layout, and widgets.",
   "styles": [
     {
       "id": "win11",

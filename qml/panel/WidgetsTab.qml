@@ -97,7 +97,7 @@ Column {
     };
     var wMap = { "": "São Paulo: 22°C, 14 km/h" };
     if (root.selectedCity.length > 0)
-      wMap[root.selectedCity] = root.selectedCity + ": 22°C, 14 km/h";
+      wMap[root.selectedCity.toLowerCase()] = root.selectedCity + ": 22°C, 14 km/h";
     return {
       now: root.liveNow,
       weatherText: "São Paulo: 22°C, 14 km/h",
@@ -242,6 +242,8 @@ Column {
       fillMode: Image.PreserveAspectCrop
       opacity: 0.40
       asynchronous: true
+      sourceSize.width: previewStage.width > 0 ? Math.min(1024, Math.round(previewStage.width * 2)) : 640
+      sourceSize.height: previewStage.height > 0 ? Math.min(1024, Math.round(previewStage.height * 2)) : 320
       source: {
         if (!root.panelRoot)
           return "";
@@ -292,6 +294,7 @@ Column {
           opacity: root.selectedEnabled ? 1.0 : 0.48
           config: root.previewWidgetConfig
           stats: root.previewStats
+          strings: root.strings
           lockConfig: root.panelRoot ? root.panelRoot.cfg : null
           unit: 0.65
         }
@@ -911,7 +914,7 @@ Column {
           text: root.strings ? root.strings.t("widget.zone") : ""
         }
 
-        Dropdown {
+        DropdownSelect {
           id: zoneDropdown
           width: parent.width
           showLabel: false

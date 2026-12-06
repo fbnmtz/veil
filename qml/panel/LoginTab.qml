@@ -50,6 +50,8 @@ Column {
       fillMode: Image.PreserveAspectCrop
       opacity: 0.42
       asynchronous: true
+      sourceSize.width: previewStage.width > 0 ? Math.min(1024, Math.round(previewStage.width * 2)) : 640
+      sourceSize.height: previewStage.height > 0 ? Math.min(1024, Math.round(previewStage.height * 2)) : 320
       source: {
         if (!root.panelRoot)
           return "";
@@ -140,7 +142,7 @@ Column {
         text: root.strings ? root.strings.t("login.shapeSection") : ""
       }
 
-      Dropdown {
+      DropdownSelect {
         width: parent.width
         showLabel: false
         label: root.strings ? root.strings.t("password.style") : ""

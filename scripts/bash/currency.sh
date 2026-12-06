@@ -26,7 +26,7 @@ fi
 # Prefer Frankfurter (ECB) for 3-letter fiat pairs; if a code is crypto or unsupported,
 # fall through cleanly to Coinbase Spot and Kraken Public Ticker.
 if [[ $from =~ ^[A-Z]{3}$ && $to =~ ^[A-Z]{3}$ ]]; then
-  resp=$(curl -fsSL --max-time 4 --max-filesize 16384 --max-redirs 2 \
+  resp=$(curl -fsSL --proto '=https' --proto-redir '=https' --max-time 4 --max-filesize 16384 --max-redirs 2 \
     "https://api.frankfurter.dev/v1/latest?base=${from}&symbols=${to}" 2>/dev/null \
     | head -c 16384 || true)
   if [[ -n $resp ]] && jq -e --arg to "$to" '.rates[$to] | numbers' <<<"$resp" >/dev/null 2>&1; then
@@ -36,7 +36,7 @@ if [[ $from =~ ^[A-Z]{3}$ && $to =~ ^[A-Z]{3}$ ]]; then
 fi
 
 # Coinbase Spot API covers most crypto-fiat, fiat-crypto, and crypto-crypto pairs.
-cb_resp=$(curl -fsSL --max-time 4 --max-filesize 16384 --max-redirs 2 \
+cb_resp=$(curl -fsSL --proto '=https' --proto-redir '=https' --max-time 4 --max-filesize 16384 --max-redirs 2 \
   "https://api.coinbase.com/v2/prices/${from}-${to}/spot" 2>/dev/null \
   | head -c 16384 || true)
 if [[ -n $cb_resp ]]; then
@@ -49,7 +49,7 @@ if [[ -n $cb_resp ]]; then
 fi
 
 # Fallback: Kraken Public Ticker for coins not listed on Coinbase (e.g. XMR).
-kr_resp=$(curl -fsSL --max-time 4 --max-filesize 16384 --max-redirs 2 \
+kr_resp=$(curl -fsSL --proto '=https' --proto-redir '=https' --max-time 4 --max-filesize 16384 --max-redirs 2 \
   "https://api.kraken.com/0/public/Ticker?pair=${from}${to}" 2>/dev/null \
   | head -c 16384 || true)
 if [[ -n $kr_resp ]]; then

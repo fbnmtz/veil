@@ -1,11 +1,10 @@
 # Operating Systems (`vendors/operating-systems`)
 
-Pixel-faithful OS login/lock screen replicas for **Veil**, modeled directly after real reference screenshots archived in `references/`.
+Pixel-faithful OS login/lock screen replicas for **Veil**.
 
 ## Directory Structure
 
-- `images/` — Authentic `1920×1080` OS wallpapers
-- `references/` — Original reference login/lock screen captures (`win11.webp`, `win11-widgets.jpg`, `win10.png`, `win7.png`, `win98.png`, `win98-netlogon.png`, `macos.jpg`, `gnome.png`, `gnome-49.png`, `kde.png`, `cinnamon.png`, `unity.png`, `xfce.png`, `deepin.jpg`)
+- `images/` — `1920×1080` OS wallpapers (upstream artworks belong to their respective OS projects; verify redistribution terms when mirroring)
 - `vendor.json` — Declarative configuration (`schemaVersion: 1`) matching typography, weights, dimensions, alignment, scrim/blur, user badge, password box, and widget placement
 
 ## Included OS Styles

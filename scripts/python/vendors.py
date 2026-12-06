@@ -12,6 +12,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import schema
+
 BASE_DIR = Path(__file__).resolve().parents[2]
 VENDORS_DIR = BASE_DIR / "vendors"
 ALLOWED_IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".webp")
@@ -265,19 +267,10 @@ def discover_manifest_vendor(vendor_dir: Path, hour: int) -> dict | None:
                     bg_target = str(target)
                     style_caps.append("background")
 
-        customizations = {}
-        if isinstance(item.get("widgets"), list):
-            customizations["widgets"] = item["widgets"]
-            style_caps.append("widgets")
-        if isinstance(item.get("password"), dict):
-            customizations["password"] = item["password"]
-            style_caps.append("password")
-        if isinstance(item.get("user"), dict):
-            customizations["user"] = item["user"]
-            style_caps.append("user")
-        if isinstance(item.get("appearance"), dict):
-            customizations["appearance"] = item["appearance"]
-            style_caps.append("appearance")
+        customizations = schema.sanitize_vendor_customizations(item)
+        for cap in ("widgets", "password", "user", "appearance"):
+            if cap in customizations:
+                style_caps.append(cap)
 
         if not style_caps:
             continue

@@ -22,7 +22,7 @@ fi
 query=$(jq -rn --arg place "$city" '$place | @uri' 2>/dev/null || true)
 [[ -n $query ]] || exit 1
 
-weather=$(curl -fsSL --max-time 5 --max-filesize 4096 --max-redirs 2 \
+weather=$(curl -fsSL --proto '=https' --proto-redir '=https' --max-time 5 --max-filesize 4096 --max-redirs 2 \
   "https://wttr.in/${query}?format=%t|%w" 2>/dev/null \
   | head -c 256 | tr -d '\r\n' || true)
 

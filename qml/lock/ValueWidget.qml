@@ -12,6 +12,7 @@ Item {
 
   property var config: ({})
   property var stats: null
+  property var strings: null
   property var lockConfig: null
   property real unit: 1
   property string align: "center"
@@ -50,13 +51,21 @@ Item {
     return 1.0;
   }
 
+  function tr(key, fallback) {
+    return root.strings ? root.strings.t(key, fallback) : fallback;
+  }
+
+  function trN(key, count, fallback) {
+    return root.strings ? root.strings.tn(key, count, fallback) : fallback;
+  }
+
   function pad2(n) {
     var v = Math.floor(Number(n) || 0);
     return v < 10 ? "0" + v : String(v);
   }
 
   function commaNum(n, digits) {
-    return Number(n || 0).toFixed(digits).replace(".", ",");
+    return Commons.I18n.formatNumber(Number(n || 0), digits);
   }
 
   function compactRate(bytesPerSec) {
@@ -67,8 +76,8 @@ Item {
       v /= 1024;
       idx++;
     }
-    var digits = v < 10 && idx > 0 ? v.toFixed(1) : String(Math.round(v));
-    return digits.replace(".", ",") + units[idx];
+    var numStr = v < 10 && idx > 0 ? Commons.I18n.formatNumber(v, 1) : Commons.I18n.formatNumber(Math.round(v));
+    return numStr + units[idx];
   }
 
   function effectiveNow() {
@@ -108,43 +117,36 @@ Item {
     var now = root.effectiveNow();
     if (!now)
       return "";
-    var shortDays = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
-    var fullDays = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
-    var shortMonths = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
-    var fullMonths = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
-    var d = now.getDate();
-    var m = now.getMonth();
-    var w = now.getDay();
-    var y = now.getFullYear();
-
+    var locale = Qt.locale(Commons.I18n.formatLocale || "en-US");
     switch (root.format) {
     case "medium":
-      return fullDays[w] + ", " + d + " de " + fullMonths[m];
+      return now.toLocaleDateString(locale, tr("lock.widget.dateFmt.medium", "dddd, MMMM d"));
     case "full":
-      return fullDays[w] + ", " + d + " de " + fullMonths[m] + " de " + y;
+      return now.toLocaleDateString(locale, tr("lock.widget.dateFmt.full", "dddd, MMMM d, yyyy"));
     case "day-month":
-      return d + " de " + fullMonths[m];
+      return now.toLocaleDateString(locale, tr("lock.widget.dateFmt.dayMonth", "MMMM d"));
     case "numeric":
-      return pad2(d) + "/" + pad2(m + 1) + "/" + y;
+      return now.toLocaleDateString(locale, tr("lock.widget.dateFmt.numeric", "MM/dd/yyyy"));
     case "numeric-short":
-      return pad2(d) + "/" + pad2(m + 1);
+      return now.toLocaleDateString(locale, tr("lock.widget.dateFmt.numericShort", "MM/dd"));
     case "iso":
-      return y + "-" + pad2(m + 1) + "-" + pad2(d);
+      return Qt.formatDate(now, "yyyy-MM-dd");
     case "weekday":
-      return fullDays[w];
+      return now.toLocaleDateString(locale, tr("lock.widget.dateFmt.weekday", "dddd"));
     default:
-      return shortDays[w] + ", " + d + " " + shortMonths[m];
+      return now.toLocaleDateString(locale, tr("lock.widget.dateFmt.short", "ddd, d MMM"));
     }
   }
 
   function formatWeather() {
     var city = String(root.config && root.config.city || "").trim();
+    var cityKey = city.toLowerCase();
     var raw = "";
-    if (city.length > 0 && root.stats && root.stats.weatherByCity && root.stats.weatherByCity[city])
-      raw = String(root.stats.weatherByCity[city] || "").trim();
-    else if (city.length === 0 && root.stats && root.stats.weatherByCity && root.stats.weatherByCity[""])
+    if (cityKey.length > 0 && root.stats && root.stats.weatherByCity && root.stats.weatherByCity[cityKey])
+      raw = String(root.stats.weatherByCity[cityKey] || "").trim();
+    else if (cityKey.length === 0 && root.stats && root.stats.weatherByCity && root.stats.weatherByCity[""])
       raw = String(root.stats.weatherByCity[""] || "").trim();
-    else if (city.length === 0)
+    else if (cityKey.length === 0)
       raw = String(root.stats && root.stats.weatherText || "").trim();
     if (raw.length === 0)
       return "";
@@ -320,15 +322,19 @@ Item {
   function formattedCpu(withLabel) {
     var pct = Number(root.stats.cpu || 0);
     var cores = Number(root.stats.cpuCores || 1);
+    var base;
     switch (root.format) {
     case "percent":
       return Math.round(pct) + "%";
     case "decimal":
-      return (withLabel ? "CPU " : "") + commaNum(pct, 1) + "%";
+      base = commaNum(pct, 1) + "%";
+      return withLabel ? tr("lock.widget.cpuWithLabel", "CPU %1").arg(base) : base;
     case "cores":
-      return (withLabel ? "CPU " : "") + Math.round(pct) + "% (" + cores + "c)";
+      base = Math.round(pct) + "% (" + cores + "c)";
+      return withLabel ? tr("lock.widget.cpuWithLabel", "CPU %1").arg(base) : base;
     default:
-      return (withLabel ? "CPU " : "") + Math.round(pct) + "%";
+      base = Math.round(pct) + "%";
+      return withLabel ? tr("lock.widget.cpuWithLabel", "CPU %1").arg(base) : base;
     }
   }
 
@@ -338,15 +344,18 @@ Item {
     var availKb = Number(root.stats.memAvailKb || 0);
     var usedGiB = totalKb > 0 ? commaNum(Math.max(0, totalKb - availKb) / 1048576, 1) : "";
     var totalGiB = totalKb > 0 ? String(Math.round(totalKb / 1048576)) : "";
+    var base;
     switch (root.format) {
     case "percent":
       return pct + "%";
     case "used-percent":
-      return (withLabel ? "Mem " : "") + pct + "%" + (usedGiB.length > 0 ? " · " + usedGiB + " GiB" : "");
+      base = pct + "%" + (usedGiB.length > 0 ? " · " + usedGiB + " GiB" : "");
+      return withLabel ? tr("lock.widget.memWithLabel", "Mem %1").arg(base) : base;
     case "full":
       return totalGiB.length > 0 ? (usedGiB + " / " + totalGiB + " GiB (" + pct + "%)") : (pct + "%");
     default:
-      return (withLabel ? "Mem " : "") + pct + "%";
+      base = pct + "%";
+      return withLabel ? tr("lock.widget.memWithLabel", "Mem %1").arg(base) : base;
     }
   }
 
@@ -361,24 +370,27 @@ Item {
     case "used":
       return usedGiB.length > 0 ? (usedGiB + " GiB") : ratio;
     case "free":
-      return freeGiB.length > 0 ? (freeGiB + " GiB livre") : ratio;
+      return freeGiB.length > 0 ? tr("lock.widget.freeUnit", "%1 GiB free").arg(freeGiB) : ratio;
     case "full":
       return ratio.length > 0 ? (ratio + " (" + pct + "%)") : (pct + "%");
     default:
-      return ratio.length > 0 ? ((withLabel ? "Mem " : "") + ratio) : "";
+      return ratio.length > 0 ? (withLabel ? tr("lock.widget.memWithLabel", "Mem %1").arg(ratio) : ratio) : "";
     }
   }
 
   function formattedDisk(withLabel) {
     var pct = Math.round(Number(root.stats.disk || 0));
     var freeTxt = String(root.stats.diskFreeText || "");
+    var base;
     switch (root.format) {
     case "percent":
       return pct + "%";
     case "used-free":
-      return (withLabel ? "Disco " : "") + pct + "%" + (freeTxt.length > 0 ? " · " + freeTxt + " livre" : "");
+      base = pct + "%" + (freeTxt.length > 0 ? " · " + tr("lock.widget.diskFreeCompact", "%1 free").arg(freeTxt) : "");
+      return withLabel ? tr("lock.widget.diskWithLabel", "Disk %1").arg(base) : base;
     default:
-      return (withLabel ? "Disco " : "") + pct + "%";
+      base = pct + "%";
+      return withLabel ? tr("lock.widget.diskWithLabel", "Disk %1").arg(base) : base;
     }
   }
 
@@ -391,9 +403,9 @@ Item {
     case "compact":
       return freeTxt;
     case "full":
-      return freeTxt + " livre (" + freePct + "%)";
+      return tr("lock.widget.diskFreeFull", "%1 free (%2%)").arg(freeTxt).arg(String(freePct));
     default:
-      return (withLabel ? "Livre " : "") + freeTxt;
+      return withLabel ? tr("lock.widget.diskFreeLabel", "Free %1").arg(freeTxt) : freeTxt;
     }
   }
 
@@ -405,9 +417,9 @@ Item {
     case "percent":
       return pct + "%";
     case "status":
-      return pct + "% (" + (root.stats.batteryDischarging ? "bateria" : "AC") + ")";
+      return pct + "% (" + (root.stats.batteryDischarging ? tr("lock.widget.batteryOnBattery", "battery") : tr("lock.widget.batteryOnAc", "AC")) + ")";
     default:
-      return (withLabel ? "Bateria " : "") + pct + "%";
+      return withLabel ? tr("lock.widget.batteryLabel", "Battery %1").arg(pct + "%") : (pct + "%");
     }
   }
 
@@ -424,7 +436,7 @@ Item {
     case "percent":
       return Math.round(Number(root.stats.loadPercent || 0)) + "% (" + cores + "c)";
     default:
-      return (withLabel ? "Carga " : "") + l1;
+      return withLabel ? tr("lock.widget.loadLabel", "Load %1").arg(l1) : l1;
     }
   }
 
@@ -470,10 +482,10 @@ Item {
       if (root.format === "hide-zero" && n <= 0)
         return "";
       if (root.format === "count")
-        return String(n);
+        return Commons.I18n.formatNumber(n);
       if (root.format === "short")
-        return n + " notif.";
-      return n === 1 ? "1 notificação" : (n + " notificações");
+        return tr("lock.widget.notifShort", "%1 notif.").arg(Commons.I18n.formatNumber(n));
+      return trN("lock.widget.notifFull", n, n === 1 ? "%1 notification" : "%1 notifications").arg(Commons.I18n.formatNumber(n));
     case "uptime":
       return formatUptime();
     case "ip":
@@ -524,31 +536,33 @@ Item {
       return custom;
     switch (root.type) {
     case "cpu":
-      return "cpu";
+      return tr("lock.widget.label.cpu", "cpu");
     case "memory":
     case "memoryUsed":
-      return "memória";
+      return tr("lock.widget.label.memory", "memory");
     case "disk":
     case "diskFree":
-      return "disco";
+      return tr("lock.widget.label.disk", "disk");
     case "battery":
-      return root.stats && root.stats.batteryDischarging ? "bateria" : "energia";
+      return root.stats && root.stats.batteryDischarging
+        ? tr("lock.widget.label.battery", "battery")
+        : tr("lock.widget.label.power", "power");
     case "weather":
-      return "clima";
+      return tr("lock.widget.label.weather", "weather");
     case "currency":
-      return "câmbio";
+      return tr("lock.widget.label.currency", "currency");
     case "notifications":
-      return "bandeja";
+      return tr("lock.widget.label.notifications", "alerts");
     case "uptime":
-      return "uptime";
+      return tr("lock.widget.label.uptime", "uptime");
     case "ip":
-      return "ip";
+      return tr("lock.widget.label.ip", "ip");
     case "hostname":
-      return "host";
+      return tr("lock.widget.label.hostname", "host");
     case "load":
-      return "carga";
+      return tr("lock.widget.label.load", "load");
     case "network":
-      return "rede";
+      return tr("lock.widget.label.network", "network");
     default:
       return "";
     }

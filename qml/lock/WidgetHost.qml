@@ -7,6 +7,7 @@ Item {
 
   property var config: ({})
   property var stats: null
+  property var strings: null
   property var lockConfig: null
   property real unit: 1
   property string align: "center"
@@ -43,6 +44,9 @@ Item {
       });
       loader.item.stats = Qt.binding(function () {
         return root.stats;
+      });
+      loader.item.strings = Qt.binding(function () {
+        return root.strings;
       });
       loader.item.lockConfig = Qt.binding(function () {
         return root.lockConfig;

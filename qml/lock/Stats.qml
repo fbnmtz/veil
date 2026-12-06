@@ -65,14 +65,20 @@ Item {
       if (!item || String(item.type || "") !== "weather" || item.enabled === false)
         continue;
       var city = String(item.city || "").trim();
-      if (!seen[city]) {
-        seen[city] = true;
-        out.push(city);
+      var key = city.toLowerCase();
+      if (!seen[key]) {
+        seen[key] = true;
+        out.push({ key: key, city: city });
       }
     }
     return out;
   }
-  readonly property string weatherCitiesKey: root.weatherCitiesNeeded.join("|")
+  readonly property string weatherCitiesKey: {
+    var keys = [];
+    for (var i = 0; i < root.weatherCitiesNeeded.length; i++)
+      keys.push(root.weatherCitiesNeeded[i].key);
+    return keys.join("|");
+  }
 
   readonly property var currencyPairsNeeded: {
     if (!root.veilEnabled)
@@ -107,6 +113,9 @@ Item {
     return keys.join("|");
   }
 
+  readonly property int weatherCacheTtlMs: 10 * 60 * 1000
+  readonly property int currencyCacheTtlMs: 60 * 60 * 1000
+
   property date now: new Date()
   property real cpu: 0
   property real memory: 0
@@ -123,6 +132,7 @@ Item {
   property real uptimeSeconds: 0
   property string weatherText: ""
   property var weatherByCity: ({})
+  property var weatherFetchedAtByCity: ({})
   property var weatherQueue: []
   property string currencyText: ""
   property string currencyFrom: "USD"
@@ -130,6 +140,7 @@ Item {
   property real currencyRate: 0
   property string currencyDate: ""
   property var currencyByPair: ({})
+  property var currencyFetchedAtByPair: ({})
   property var currencyQueue: []
   property int notificationCount: 0
   property string hostname: ""
@@ -224,11 +235,19 @@ Item {
       notificationProc.running = true;
   }
 
-  function refreshWeather() {
+  function refreshWeather(force) {
     if (!root.active || !root.weatherEnabled)
       return;
-    root.weatherQueue = root.weatherCitiesNeeded.slice();
-    if (!weatherProc.running)
+    var nowMs = Date.now();
+    var q = [];
+    for (var i = 0; i < root.weatherCitiesNeeded.length; i++) {
+      var item = root.weatherCitiesNeeded[i];
+      var lastMs = Number(root.weatherFetchedAtByCity[item.key] || 0);
+      if (force === true || !(lastMs > 0 && nowMs - lastMs < root.weatherCacheTtlMs && root.weatherByCity[item.key]))
+        q.push(item);
+    }
+    root.weatherQueue = q;
+    if (!weatherProc.running && q.length > 0)
       root.nextWeather();
   }
 
@@ -236,18 +255,27 @@ Item {
     if (!root.active || !root.weatherEnabled || root.weatherQueue.length === 0)
       return;
     var q = root.weatherQueue.slice();
-    var city = String(q.shift() || "");
+    var item = q.shift();
     root.weatherQueue = q;
-    weatherProc.city = city;
-    weatherProc.command = city.length > 0 ? [root.weatherScript, city] : [root.weatherScript];
+    weatherProc.city = String(item.city || "");
+    weatherProc.cityKey = String(item.key || "");
+    weatherProc.command = weatherProc.city.length > 0 ? [root.weatherScript, weatherProc.city] : [root.weatherScript];
     weatherProc.running = true;
   }
 
-  function refreshCurrency() {
+  function refreshCurrency(force) {
     if (!root.active || !root.currencyEnabled)
       return;
-    root.currencyQueue = root.currencyPairsNeeded.slice();
-    if (!currencyProc.running)
+    var nowMs = Date.now();
+    var q = [];
+    for (var i = 0; i < root.currencyPairsNeeded.length; i++) {
+      var item = root.currencyPairsNeeded[i];
+      var lastMs = Number(root.currencyFetchedAtByPair[item.key] || 0);
+      if (force === true || !(lastMs > 0 && nowMs - lastMs < root.currencyCacheTtlMs && root.currencyByPair[item.key]))
+        q.push(item);
+    }
+    root.currencyQueue = q;
+    if (!currencyProc.running && q.length > 0)
       root.nextCurrency();
   }
 
@@ -297,14 +325,14 @@ Item {
     interval: 10 * 60 * 1000
     repeat: true
     running: root.active && root.weatherEnabled
-    onTriggered: root.refreshWeather()
+    onTriggered: root.refreshWeather(true)
   }
 
   Timer {
     interval: 60 * 60 * 1000
     repeat: true
     running: root.active && root.currencyEnabled
-    onTriggered: root.refreshCurrency()
+    onTriggered: root.refreshCurrency(true)
   }
 
   Process {
@@ -319,6 +347,7 @@ Item {
   Process {
     id: weatherProc
     property string city: ""
+    property string cityKey: ""
     command: [root.weatherScript]
     stdout: StdioCollector {
       waitForEnd: true
@@ -326,9 +355,12 @@ Item {
         var line = String(text || "").trim().slice(0, 160);
         if (line.length > 0) {
           var next = Object.assign({}, root.weatherByCity || {});
-          next[weatherProc.city] = line;
+          next[weatherProc.cityKey] = line;
           root.weatherByCity = next;
-          if (weatherProc.city === "")
+          var stamps = Object.assign({}, root.weatherFetchedAtByCity || {});
+          stamps[weatherProc.cityKey] = Date.now();
+          root.weatherFetchedAtByCity = stamps;
+          if (weatherProc.cityKey === "")
             root.weatherText = line;
         }
         root.nextWeather();
@@ -350,6 +382,9 @@ Item {
           var next = Object.assign({}, root.currencyByPair || {});
           next[currencyProc.pairKey] = info;
           root.currencyByPair = next;
+          var stamps = Object.assign({}, root.currencyFetchedAtByPair || {});
+          stamps[currencyProc.pairKey] = Date.now();
+          root.currencyFetchedAtByPair = stamps;
           var defFrom = root.config ? String(root.config.currency.from || "USD").toUpperCase() : "USD";
           var defTo = root.config ? String(root.config.currency.to || "BRL").toUpperCase() : "BRL";
           if (currencyProc.from === defFrom && currencyProc.to === defTo) {

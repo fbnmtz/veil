@@ -42,10 +42,11 @@ Item {
       sec = 0.5;
     return Math.max(100, Math.min(60000, Math.round(sec * 1000)));
   }
-  readonly property bool vendorLoopRunning: lockConfig.enabled && (root.locked || root.previewVisible) && !!(lockConfig.vendor && lockConfig.vendor.enabled === true && String(lockConfig.vendor.hourMode || "auto") === "loop" && root.vendorLoopFrames.length > 1)
+  readonly property bool vendorLoopRunning: lockConfig.enabled && ((root.locked && !root.displayBlanked) || root.previewVisible) && !!(lockConfig.vendor && lockConfig.vendor.enabled === true && String(lockConfig.vendor.hourMode || "auto") === "loop" && root.vendorLoopFrames.length > 1)
 
   property bool lockRequested: false
   property bool pendingSessionLock: false
+  property bool displayBlanked: false
   property bool authenticatingPassword: false
   property bool fingerprintAuthenticating: false
   property bool passwordPamConfigured: false
@@ -92,6 +93,11 @@ Item {
     id: lockConfig
   }
 
+  Commons.Translations {
+    id: lockStrings
+    directory: Qt.resolvedUrl("i18n")
+  }
+
   // The display blank run-up is user-configurable. Stock omarchy.lock hardcodes
   // 5 s; the default here is 3 min so an animated lock background stays visible.
   readonly property int blankAfterMs: lockConfig.blankAfterMs
@@ -113,6 +119,7 @@ Item {
   Stats {
     id: lockStats
     config: lockConfig
+    active: (root.locked && !root.displayBlanked) || root.previewVisible
   }
 
   readonly property bool locked: lockRequested || sessionLock.locked || sessionLock.secure
@@ -357,6 +364,7 @@ Item {
     }
 
     resetAuthenticationState();
+    displayBlanked = false;
     lockRequested = true;
     armBlankTimer();
     logEvent("lock-requested");
@@ -376,6 +384,7 @@ Item {
     if (!root.currentlyLocked())
       return;
     lockRequested = false;
+    displayBlanked = false;
     pendingSessionLock = false;
     sessionLockStabilizeTimer.stop();
     pendingSessionLockTimer.stop();
@@ -398,10 +407,16 @@ Item {
   }
 
   function runWake() {
+    var wasBlanked = displayBlanked;
+    displayBlanked = false;
     if (!wakeProcess.running)
       wakeProcess.running = true;
     if (lockRequested)
       armBlankTimer();
+    if (wasBlanked && lockRequested && lockConfig.enabled && lockConfig.vendor && lockConfig.vendor.enabled === true && String(lockConfig.vendor.hourMode || "auto") === "auto") {
+      if (new Date().getHours() !== root.lastVendorHour)
+        root.refreshBackground();
+    }
     resumeFingerprint();
     nudgeFingerprint();
   }
@@ -506,6 +521,7 @@ Item {
   }
 
   function runBlank() {
+    displayBlanked = true;
     pauseFingerprint();
     if (!blankProcess.running)
       blankProcess.running = true;
@@ -696,9 +712,11 @@ Item {
         failedAttempts: root.failedAttempts
         inputEnabled: root.lockRequested
         loadBackground: root.locked
+        animationsPaused: root.displayBlanked
         passwordText: root.enteredPassword
         config: lockConfig
         stats: lockStats
+        strings: lockStrings
         userUsername: root.resolvedUsername
         userFullName: root.resolvedFullName
         userAutoAvatarPath: root.resolvedAvatarPath
@@ -758,6 +776,7 @@ Item {
       passwordText: ""
       config: lockConfig
       stats: lockStats
+      strings: lockStrings
       userUsername: root.resolvedUsername
       userFullName: root.resolvedFullName
       userAutoAvatarPath: root.resolvedAvatarPath
@@ -930,6 +949,7 @@ Item {
         // opening the lid is no input that would light it.
         if (!wakeProcess.running)
           wakeProcess.running = true;
+        root.displayBlanked = false;
         root.resumeFingerprint();
         root.armBlankTimer(idleBlankTimer.resumeMs);
       } else if (slept || !root.fingerprintPaused || --ticksLeft <= 0) {
@@ -949,7 +969,7 @@ Item {
     id: vendorHourTimer
     interval: 30000
     repeat: true
-    running: lockConfig.enabled && (root.locked || root.previewVisible) && lockConfig.vendor && lockConfig.vendor.enabled === true && String(lockConfig.vendor.hourMode || "auto") === "auto"
+    running: lockConfig.enabled && ((root.locked && !root.displayBlanked) || root.previewVisible) && lockConfig.vendor && lockConfig.vendor.enabled === true && String(lockConfig.vendor.hourMode || "auto") === "auto"
     onTriggered: {
       var nowHour = new Date().getHours();
       if (nowHour !== root.lastVendorHour)
@@ -1237,6 +1257,7 @@ Item {
     function onScreensChanged() {
       var screens = root.realScreenCount();
       if (screens > root.knownScreenCount) {
+        root.displayBlanked = false;
         root.resumeFingerprint();
         if (root.lockRequested)
           root.armBlankTimer();
