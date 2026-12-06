@@ -1,7 +1,7 @@
 import QtQuick
 import qs.Commons
-import "graphics"
-import "StatsModel.js" as Model
+import "../graphics"
+import "../../js/StatsModel.js" as Model
 
 // One widget component for every info type. `config.type` decides the value,
 // `config.style` decides how it is drawn, and `config.size` controls emphasis.

@@ -36,16 +36,15 @@ Validate the folder at any time with `omarchy plugin validate ~/.config/omarchy/
 
 ## Files
 
-- `LockView.qml` — the lock UI (inherited from the original, with the new widgets)
-- `LockConfig.qml` — reads and watches `~/.config/omarchy/lock.json`
-- `Presets.js` — default widgets and deep-merge helpers
-- `Stats.qml`, `StatsModel.js`, `scripts/bash/stats.sh` — single source for widget data
-- `ValueWidget.qml`, `WidgetHost.qml`, `Zone.qml` — widget rendering
-- `graphics/` — `Gauge`, `Bar`, `Pie`, `Sparkline`
-- `VideoLayer.qml`, `scripts/bash/video-path.sh`, `scripts/bash/poster.sh` — crisp theme image, intro/loop video, and video poster frames
-- `Service.qml` — untouched original; only injects `config` and `stats` into both `LockView`s
-- `Panel.qml`, `Config.js`, `scripts/python/lockctl.py`, `scripts/python/vendors.py`, `i18n/` — bar widget that configures `lock.json` and discovers vendor customizations
-- `vendors/` — external lockscreen customization projects (including `dynamic-wallpaper`)
+- `Service.qml` — session lock / preview service; injects `config` and `stats` into both `LockView`s and resolves active vendor backgrounds
+- `Panel.qml`, `qml/panel/` — bar widget shell and per-tab panels (`TypeTab`, `WidgetsTab`, `AppearanceTab`, `DisplayTab`, `PasswordTab`, `VendorsTab`, `PlainText`)
+- `qml/lock/` — lock UI and components (`LockView`, `LockConfig`, `Stats`, `VideoLayer`, `Zone`, `WidgetHost`, `ValueWidget`)
+- `qml/graphics/` — `Gauge`, `Bar`, `Pie`, `Sparkline`
+- `js/` — shared JS modules (`Config.js`, `Presets.js`, `Widgets.js`, `StatsModel.js`, `FingerprintModel.js`)
+- `scripts/python/` — `lockctl.py` (config writer/validator) and `vendors.py` (vendor discovery and resolver)
+- `scripts/bash/` — helper scripts invoked by QML (`stats.sh`, `currency.sh`, `video-path.sh`, `poster.sh`, `theme-images.sh`, `intro-videos.sh`, `background-info.sh`, `fingerprint-check.sh`, `stranded-lock-check.sh`, `wake.sh`, `blank.sh`)
+- `i18n/` — translation catalogs (`en.json`, `pt-BR.json`)
+- `vendors/` — external lockscreen customization projects (see [`vendors/dynamic-wallpaper/README.md`](vendors/dynamic-wallpaper/README.md) for the bundled `dynamic-wallpaper` vendor)
 - `CREDITS.md` — credits for bundled assets and vendored projects
 
 ## User configuration

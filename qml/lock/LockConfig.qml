@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons as Commons
-import "Presets.js" as Presets
+import "../../js/Presets.js" as Presets
 
 // User-editable lock screen configuration. The file is watched, so changes
 // show up on the next preview/lock without restarting the shell.

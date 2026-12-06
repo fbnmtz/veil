@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.UPower
-import "StatsModel.js" as Model
+import "../../js/StatsModel.js" as Model
 
 // One provider for every lock widget. Processes only run while the lock is
 // visible; nothing is spawned in an idle shell.
@@ -71,7 +71,8 @@ Item {
   readonly property string netDownText: Model.rateText(root.netDown)
   readonly property string netUpText: Model.rateText(root.netUp)
 
-  readonly property string statsScript: Qt.resolvedUrl("scripts/bash/stats.sh").toString().replace(/^file:\/\//, "")
+  readonly property string statsScript: Qt.resolvedUrl("../../scripts/bash/stats.sh").toString().replace(/^file:\/\//, "")
+  readonly property string currencyScript: Qt.resolvedUrl("../../scripts/bash/currency.sh").toString().replace(/^file:\/\//, "")
 
   onActiveChanged: if (root.active)
     root.refreshAll()
@@ -115,7 +116,7 @@ Item {
     currencyProc.to = to;
     // Cap response size and redirects: StdioCollector buffers stdout in memory,
     // so an unbounded response could exhaust the lock-screen shell process.
-    currencyProc.command = ["bash", "-c", "curl -fsSL --max-time 4 --max-filesize 8192 --max-redirs 2 'https://api.frankfurter.dev/v1/latest?base=" + from + "&symbols=" + to + "' 2>/dev/null | head -c 8192"];
+    currencyProc.command = [root.currencyScript, from, to];
     if (!currencyProc.running)
       currencyProc.running = true;
   }
@@ -195,7 +196,7 @@ Item {
     property string from: "USD"
     property string to: "BRL"
     // Default command is capped too; refreshCurrency() overwrites it before use.
-    command: ["bash", "-c", "curl -fsSL --max-time 4 --max-filesize 8192 --max-redirs 2 'https://api.frankfurter.dev/v1/latest?base=USD&symbols=BRL' 2>/dev/null | head -c 8192"]
+    command: [root.currencyScript, "USD", "BRL"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {

@@ -5,7 +5,8 @@ import Quickshell.Services.Pam
 import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
-import "FingerprintModel.js" as FingerprintModel
+import "js/FingerprintModel.js" as FingerprintModel
+import "qml/lock"
 
 Item {
   id: root
@@ -20,6 +21,11 @@ Item {
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
   readonly property string vendorsScript: Qt.resolvedUrl("scripts/python/vendors.py").toString().replace(/^file:\/\//, "")
   readonly property string posterScript: Qt.resolvedUrl("scripts/bash/poster.sh").toString().replace(/^file:\/\//, "")
+  readonly property string backgroundInfoScript: Qt.resolvedUrl("scripts/bash/background-info.sh").toString().replace(/^file:\/\//, "")
+  readonly property string fingerprintCheckScript: Qt.resolvedUrl("scripts/bash/fingerprint-check.sh").toString().replace(/^file:\/\//, "")
+  readonly property string strandedLockCheckScript: Qt.resolvedUrl("scripts/bash/stranded-lock-check.sh").toString().replace(/^file:\/\//, "")
+  readonly property string wakeScript: Qt.resolvedUrl("scripts/bash/wake.sh").toString().replace(/^file:\/\//, "")
+  readonly property string blankScript: Qt.resolvedUrl("scripts/bash/blank.sh").toString().replace(/^file:\/\//, "")
   property int lastVendorHour: -1
   property bool vendorResolveQueued: false
 
@@ -962,7 +968,7 @@ Item {
 
   Process {
     id: readlinkProc
-    command: ["bash", "-c", "path=$(readlink -f -- \"$1\") && printf '%s\\n%s\\n' \"$path\" \"$(stat -Lc '%y:%s:%i' -- \"$path\" 2>/dev/null)\"", "_", root.currentBackgroundLink]
+    command: [root.backgroundInfoScript, root.currentBackgroundLink]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
@@ -986,7 +992,7 @@ Item {
   Process {
     id: posterProc
     property string sourcePath: ""
-    command: ["bash", root.posterScript, sourcePath]
+    command: [root.posterScript, sourcePath]
     stdout: StdioCollector {
       id: posterOutput
       waitForEnd: true
@@ -1003,7 +1009,7 @@ Item {
   // Keep fprintd errors distinguishable from an explicit empty enrollment.
   Process {
     id: fingerprintCheckProc
-    command: ["bash", "-c", "if [[ -f /etc/pam.d/omarchy-lock-fingerprint ]] && command -v fprintd-list >/dev/null 2>&1; then LC_ALL=C fprintd-list \"$USER\" 2>&1; else echo no; fi"]
+    command: [root.fingerprintCheckScript]
     stdout: StdioCollector {
       id: fingerprintCheckStdout
       waitForEnd: true
@@ -1023,7 +1029,7 @@ Item {
   Process {
     id: strandedLockCheckProc
     // $PPID is this shell: a crash re-execs in place, so its pid is the one to skip.
-    command: ["bash", "-c", "omarchy-hyprland-session-lock-stranded \"$PPID\""]
+    command: [root.strandedLockCheckScript]
     onExited: function (exitCode) {
       // No output to read the lock off yet.
       if (exitCode === 2)
@@ -1038,12 +1044,12 @@ Item {
 
   Process {
     id: wakeProcess
-    command: ["bash", "-c", "omarchy-system-wake"]
+    command: [root.wakeScript]
   }
 
   Process {
     id: blankProcess
-    command: ["bash", "-c", "omarchy-brightness-keyboard off; omarchy-brightness-display off"]
+    command: [root.blankScript]
   }
 
   Timer {

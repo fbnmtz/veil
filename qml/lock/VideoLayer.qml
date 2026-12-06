@@ -20,7 +20,7 @@ Item {
   property size decodeSize: Qt.size(0, 0)
 
   property string videoPath: ""
-  readonly property string videoScript: Qt.resolvedUrl("scripts/bash/video-path.sh").toString().replace(/^file:\/\//, "")
+  readonly property string videoScript: Qt.resolvedUrl("../../scripts/bash/video-path.sh").toString().replace(/^file:\/\//, "")
   readonly property bool vendorActive: !!(root.config && root.config.vendor && root.config.vendor.enabled === true)
   readonly property bool wantsVideo: !root.vendorActive && root.config && root.config.background.source === "video" && !Style.reduceMotion
 
