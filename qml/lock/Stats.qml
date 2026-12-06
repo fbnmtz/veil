@@ -54,6 +54,59 @@ Item {
     ? (String(root.config.currency.from || "USD").toUpperCase() + ":" + String(root.config.currency.to || "BRL").toUpperCase())
     : ""
 
+  readonly property var weatherCitiesNeeded: {
+    if (!root.veilEnabled)
+      return [];
+    var list = root.config && Array.isArray(root.config.widgets) ? root.config.widgets : Presets.defaultWidgets();
+    var seen = {};
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i];
+      if (!item || String(item.type || "") !== "weather" || item.enabled === false)
+        continue;
+      var city = String(item.city || "").trim();
+      if (!seen[city]) {
+        seen[city] = true;
+        out.push(city);
+      }
+    }
+    return out;
+  }
+  readonly property string weatherCitiesKey: root.weatherCitiesNeeded.join("|")
+
+  readonly property var currencyPairsNeeded: {
+    if (!root.veilEnabled)
+      return [];
+    var list = root.config && Array.isArray(root.config.widgets) ? root.config.widgets : Presets.defaultWidgets();
+    var defFrom = root.config && root.config.currency ? String(root.config.currency.from || "USD").toUpperCase() : "USD";
+    var defTo = root.config && root.config.currency ? String(root.config.currency.to || "BRL").toUpperCase() : "BRL";
+    var seen = {};
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i];
+      if (!item || String(item.type || "") !== "currency" || item.enabled === false)
+        continue;
+      var f = String(item.from || defFrom).trim().toUpperCase();
+      var t = String(item.to || defTo).trim().toUpperCase();
+      if (!/^[A-Z0-9]{2,8}$/.test(f))
+        f = defFrom;
+      if (!/^[A-Z0-9]{2,8}$/.test(t))
+        t = defTo;
+      var k = f + "-" + t;
+      if (!seen[k]) {
+        seen[k] = true;
+        out.push({ from: f, to: t, key: k });
+      }
+    }
+    return out;
+  }
+  readonly property string currencyPairsKey: {
+    var keys = [];
+    for (var i = 0; i < root.currencyPairsNeeded.length; i++)
+      keys.push(root.currencyPairsNeeded[i].key);
+    return keys.join("|");
+  }
+
   property date now: new Date()
   property real cpu: 0
   property real memory: 0
@@ -69,11 +122,15 @@ Item {
   property string ipAddress: ""
   property real uptimeSeconds: 0
   property string weatherText: ""
+  property var weatherByCity: ({})
+  property var weatherQueue: []
   property string currencyText: ""
   property string currencyFrom: "USD"
   property string currencyTo: "BRL"
   property real currencyRate: 0
   property string currencyDate: ""
+  property var currencyByPair: ({})
+  property var currencyQueue: []
   property int notificationCount: 0
   property string hostname: ""
   property string username: Quickshell.env("USER") || Quickshell.env("LOGNAME") || ""
@@ -100,6 +157,7 @@ Item {
   readonly property string netUpText: Model.rateText(root.netUp)
 
   readonly property string statsScript: Qt.resolvedUrl("../../scripts/bash/stats.sh").toString().replace(/^file:\/\//, "")
+  readonly property string weatherScript: Qt.resolvedUrl("../../scripts/bash/weather.sh").toString().replace(/^file:\/\//, "")
   readonly property string currencyScript: Qt.resolvedUrl("../../scripts/bash/currency.sh").toString().replace(/^file:\/\//, "")
 
   onActiveChanged: {
@@ -120,8 +178,13 @@ Item {
   }
 
   onWeatherEnabledChanged: {
-    if (root.active && root.weatherEnabled && !weatherProc.running)
-      weatherProc.running = true;
+    if (root.active && root.weatherEnabled)
+      root.refreshWeather();
+  }
+
+  onWeatherCitiesKeyChanged: {
+    if (root.active && root.weatherEnabled)
+      root.refreshWeather();
   }
 
   onCurrencyEnabledChanged: {
@@ -130,6 +193,11 @@ Item {
   }
 
   onCurrencyPairKeyChanged: {
+    if (root.active && root.currencyEnabled)
+      root.refreshCurrency();
+  }
+
+  onCurrencyPairsKeyChanged: {
     if (root.active && root.currencyEnabled)
       root.refreshCurrency();
   }
@@ -148,30 +216,52 @@ Item {
       systemProc.command = [root.statsScript, root.enabledStatsWidgets];
       systemProc.running = true;
     }
-    if (root.weatherEnabled && !weatherProc.running)
-      weatherProc.running = true;
+    if (root.weatherEnabled)
+      root.refreshWeather();
     if (root.currencyEnabled)
       root.refreshCurrency();
     if (root.notificationsEnabled && !notificationProc.running)
       notificationProc.running = true;
   }
 
+  function refreshWeather() {
+    if (!root.active || !root.weatherEnabled)
+      return;
+    root.weatherQueue = root.weatherCitiesNeeded.slice();
+    if (!weatherProc.running)
+      root.nextWeather();
+  }
+
+  function nextWeather() {
+    if (!root.active || !root.weatherEnabled || root.weatherQueue.length === 0)
+      return;
+    var q = root.weatherQueue.slice();
+    var city = String(q.shift() || "");
+    root.weatherQueue = q;
+    weatherProc.city = city;
+    weatherProc.command = city.length > 0 ? [root.weatherScript, city] : [root.weatherScript];
+    weatherProc.running = true;
+  }
+
   function refreshCurrency() {
     if (!root.active || !root.currencyEnabled)
       return;
-
-    var from = root.config ? String(root.config.currency.from || "USD").toUpperCase() : "USD";
-    var to = root.config ? String(root.config.currency.to || "BRL").toUpperCase() : "BRL";
-    if (!/^[A-Z0-9]{2,8}$/.test(from))
-      from = "USD";
-    if (!/^[A-Z0-9]{2,8}$/.test(to))
-      to = "BRL";
-
-    currencyProc.from = from;
-    currencyProc.to = to;
-    currencyProc.command = [root.currencyScript, from, to];
+    root.currencyQueue = root.currencyPairsNeeded.slice();
     if (!currencyProc.running)
-      currencyProc.running = true;
+      root.nextCurrency();
+  }
+
+  function nextCurrency() {
+    if (!root.active || !root.currencyEnabled || root.currencyQueue.length === 0)
+      return;
+    var q = root.currencyQueue.slice();
+    var item = q.shift();
+    root.currencyQueue = q;
+    currencyProc.from = item.from;
+    currencyProc.to = item.to;
+    currencyProc.pairKey = item.key;
+    currencyProc.command = [root.currencyScript, item.from, item.to];
+    currencyProc.running = true;
   }
 
   Timer {
@@ -207,10 +297,7 @@ Item {
     interval: 10 * 60 * 1000
     repeat: true
     running: root.active && root.weatherEnabled
-    onTriggered: {
-      if (!weatherProc.running)
-        weatherProc.running = true;
-    }
+    onTriggered: root.refreshWeather()
   }
 
   Timer {
@@ -231,13 +318,20 @@ Item {
 
   Process {
     id: weatherProc
-    command: ["timeout", "-k", "1", "6", "omarchy-weather-status"]
+    property string city: ""
+    command: [root.weatherScript]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
         var line = String(text || "").trim().slice(0, 160);
-        if (line.length > 0)
-          root.weatherText = line;
+        if (line.length > 0) {
+          var next = Object.assign({}, root.weatherByCity || {});
+          next[weatherProc.city] = line;
+          root.weatherByCity = next;
+          if (weatherProc.city === "")
+            root.weatherText = line;
+        }
+        root.nextWeather();
       }
     }
   }
@@ -246,18 +340,27 @@ Item {
     id: currencyProc
     property string from: "USD"
     property string to: "BRL"
+    property string pairKey: "USD-BRL"
     command: [root.currencyScript, "USD", "BRL"]
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
         var info = Model.currencyData(currencyProc.from, currencyProc.to, String(text || "").slice(0, 16384));
         if (info) {
-          root.currencyFrom = info.from;
-          root.currencyTo = info.to;
-          root.currencyRate = info.rate;
-          root.currencyDate = info.date;
-          root.currencyText = info.text;
+          var next = Object.assign({}, root.currencyByPair || {});
+          next[currencyProc.pairKey] = info;
+          root.currencyByPair = next;
+          var defFrom = root.config ? String(root.config.currency.from || "USD").toUpperCase() : "USD";
+          var defTo = root.config ? String(root.config.currency.to || "BRL").toUpperCase() : "BRL";
+          if (currencyProc.from === defFrom && currencyProc.to === defTo) {
+            root.currencyFrom = info.from;
+            root.currencyTo = info.to;
+            root.currencyRate = info.rate;
+            root.currencyDate = info.date;
+            root.currencyText = info.text;
+          }
         }
+        root.nextCurrency();
       }
     }
   }

@@ -221,13 +221,13 @@ def as_widgets(value):
         if not isinstance(item, dict):
             raise ValueError("each widget must be an object")
         widget_type = as_enum(item.get("type"), WIDGET_TYPES)
-        if widget_type in seen:
-            raise ValueError(f"duplicate widget: {widget_type}")
-        seen.add(widget_type)
 
         widget_id = item.get("id", widget_type)
-        if not isinstance(widget_id, str) or not widget_id or len(widget_id) > 64:
+        if not isinstance(widget_id, str) or not WIDGET_ID_RE.match(widget_id):
             raise ValueError("invalid widget id")
+        if widget_id in seen:
+            raise ValueError(f"duplicate widget id: {widget_id}")
+        seen.add(widget_id)
 
         entry = {
             "id": widget_id,
@@ -252,6 +252,30 @@ def as_widgets(value):
         if "format" in item and item["format"]:
             allowed_formats = WIDGET_FORMATS_BY_TYPE.get(widget_type, set())
             entry["format"] = as_enum(item["format"], allowed_formats)
+        if "label" in item and item["label"] is not None:
+            label = as_plain_label(item["label"], 32)
+            if label:
+                entry["label"] = label
+        if "city" in item and item["city"] is not None:
+            if not isinstance(item["city"], str) or len(item["city"]) > 64:
+                raise ValueError("invalid widget city")
+            if any(c in item["city"] for c in ("\n", "\r", "\0", "`", "$", ";", "&", "|", "<", ">", "?", "#", "/", "\\")):
+                raise ValueError("invalid characters in widget city")
+            city = item["city"].strip()
+            if city:
+                entry["city"] = city
+        if "from" in item and item["from"]:
+            entry["from"] = as_code(item["from"])
+        if "to" in item and item["to"]:
+            entry["to"] = as_code(item["to"])
+        if "tzOffset" in item and item["tzOffset"] is not None and item["tzOffset"] != "":
+            try:
+                offset = float(item["tzOffset"])
+            except (TypeError, ValueError):
+                raise ValueError("invalid timezone offset")
+            if not (-12.0 <= offset <= 14.0):
+                raise ValueError("timezone offset out of range")
+            entry["tzOffset"] = round(offset * 4) / 4
         result.append(entry)
     return result
 
@@ -316,6 +340,7 @@ VALIDATORS = {
 SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 FONT_WEIGHTS = {"light", "normal", "medium", "semibold", "bold"}
 FONT_FAMILY_RE = re.compile(r"^[A-Za-z0-9 ._+-]{0,64}$")
+WIDGET_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
 
 
 def as_font_family(value):

@@ -94,9 +94,7 @@ Item {
       model: root.config ? root.config.widgetsFor(root.name) : []
 
       delegate: WidgetHost {
-        anchors.left: root.align === "left" ? parent.left : undefined
-        anchors.right: root.align === "right" ? parent.right : undefined
-        anchors.horizontalCenter: root.align === "center" ? parent.horizontalCenter : undefined
+        x: root.align === "left" ? 0 : (root.align === "right" ? Math.max(0, column.width - width) : Math.round((column.width - width) / 2))
         width: Math.min(implicitWidth, column.width)
         align: root.align
         config: modelData

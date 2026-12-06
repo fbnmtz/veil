@@ -71,10 +71,24 @@ Item {
     return digits.replace(".", ",") + units[idx];
   }
 
-  function formatClock() {
+  function effectiveNow() {
     if (!root.stats || !root.stats.now)
+      return null;
+    var base = root.stats.now;
+    if (root.config && root.config.tzOffset !== undefined && root.config.tzOffset !== null && root.config.tzOffset !== "") {
+      var off = Number(root.config.tzOffset);
+      if (isFinite(off) && off >= -12 && off <= 14) {
+        var utcMs = base.getTime() + base.getTimezoneOffset() * 60000;
+        return new Date(utcMs + Math.round(off * 3600000));
+      }
+    }
+    return base;
+  }
+
+  function formatClock() {
+    var now = root.effectiveNow();
+    if (!now)
       return "";
-    var now = root.stats.now;
     var globalSec = !!(root.lockConfig && root.lockConfig.clock && root.lockConfig.clock.seconds === true);
     switch (root.format) {
     case "24h-sec":
@@ -91,9 +105,9 @@ Item {
   }
 
   function formatDate() {
-    if (!root.stats || !root.stats.now)
+    var now = root.effectiveNow();
+    if (!now)
       return "";
-    var now = root.stats.now;
     var shortDays = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
     var fullDays = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
     var shortMonths = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -124,12 +138,21 @@ Item {
   }
 
   function formatWeather() {
-    var raw = String(root.stats && root.stats.weatherText || "").trim();
+    var city = String(root.config && root.config.city || "").trim();
+    var raw = "";
+    if (city.length > 0 && root.stats && root.stats.weatherByCity && root.stats.weatherByCity[city])
+      raw = String(root.stats.weatherByCity[city] || "").trim();
+    else if (city.length === 0 && root.stats && root.stats.weatherByCity && root.stats.weatherByCity[""])
+      raw = String(root.stats.weatherByCity[""] || "").trim();
+    else if (city.length === 0)
+      raw = String(root.stats && root.stats.weatherText || "").trim();
     if (raw.length === 0)
       return "";
+
     var colon = raw.indexOf(": ");
-    var place = colon > 0 ? raw.slice(0, colon) : "";
-    var rest = colon > 0 ? raw.slice(colon + 2) : raw;
+    var dot = raw.indexOf("  ·  ");
+    var place = colon > 0 ? raw.slice(0, colon) : (dot > 0 ? raw.slice(0, dot) : "");
+    var rest = colon > 0 ? raw.slice(colon + 2) : (dot > 0 ? raw.slice(dot + 5) : raw);
     var tempMatch = rest.match(/[-+]?\d+(?:[.,]\d+)?\s*°\s*[CF]?/i);
     var temp = tempMatch ? tempMatch[0].replace(/\s+/g, "") : "";
 
@@ -148,11 +171,27 @@ Item {
   }
 
   function formatCurrency() {
-    var raw = String(root.stats && root.stats.currencyText || "");
-    var rate = Number(root.stats && root.stats.currencyRate || 0);
-    var from = String(root.stats && root.stats.currencyFrom || "USD");
-    var to = String(root.stats && root.stats.currencyTo || "BRL");
-    var date = String(root.stats && root.stats.currencyDate || "");
+    var defFrom = root.lockConfig && root.lockConfig.currency ? String(root.lockConfig.currency.from || "USD").toUpperCase() : "USD";
+    var defTo = root.lockConfig && root.lockConfig.currency ? String(root.lockConfig.currency.to || "BRL").toUpperCase() : "BRL";
+    var from = String(root.config && root.config.from || defFrom).trim().toUpperCase();
+    var to = String(root.config && root.config.to || defTo).trim().toUpperCase();
+    var pair = from + "-" + to;
+    var byPair = root.stats && root.stats.currencyByPair ? root.stats.currencyByPair[pair] : null;
+    var raw = "";
+    var rate = 0;
+    var date = "";
+
+    if (byPair) {
+      raw = String(byPair.text || "");
+      rate = Number(byPair.rate || 0);
+      date = String(byPair.date || "");
+      from = String(byPair.from || from);
+      to = String(byPair.to || to);
+    } else if (root.stats && String(root.stats.currencyFrom || "").toUpperCase() === from && String(root.stats.currencyTo || "").toUpperCase() === to) {
+      raw = String(root.stats.currencyText || "");
+      rate = Number(root.stats.currencyRate || 0);
+      date = String(root.stats.currencyDate || "");
+    }
     if (!(rate > 0))
       return raw;
 
@@ -480,6 +519,9 @@ Item {
   }
 
   readonly property string labelText: {
+    var custom = root.config && root.config.label ? String(root.config.label).trim() : "";
+    if (custom.length > 0)
+      return custom;
     switch (root.type) {
     case "cpu":
       return "cpu";
@@ -643,12 +685,13 @@ Item {
     Column {
       id: textColumn
       anchors.verticalCenter: parent.verticalCenter
+      readonly property real contentWidth: Math.max(labelTextItem.visible ? labelTextItem.implicitWidth : 0, valueTextItem.visible ? valueTextItem.implicitWidth : 0)
       spacing: 2
 
       Text {
-        anchors.left: !root.hasGraphic && root.align === "left" ? parent.left : undefined
-        anchors.right: !root.hasGraphic && root.align === "right" ? parent.right : undefined
-        anchors.horizontalCenter: !root.hasGraphic && root.align === "center" ? parent.horizontalCenter : undefined
+        id: labelTextItem
+        width: textColumn.contentWidth
+        horizontalAlignment: root.hasGraphic ? Text.AlignLeft : (root.align === "left" ? Text.AlignLeft : (root.align === "right" ? Text.AlignRight : Text.AlignHCenter))
         visible: (root.style !== "text" || root.labelText.length > 0) && root.visibleValue && (root.hasGraphic || root.labelText.length > 0)
         text: (root.labelText.length > 0 ? root.labelText : root.type).toUpperCase()
         textFormat: Text.PlainText
@@ -659,9 +702,9 @@ Item {
       }
 
       Text {
-        anchors.left: !root.hasGraphic && root.align === "left" ? parent.left : undefined
-        anchors.right: !root.hasGraphic && root.align === "right" ? parent.right : undefined
-        anchors.horizontalCenter: !root.hasGraphic && root.align === "center" ? parent.horizontalCenter : undefined
+        id: valueTextItem
+        width: textColumn.contentWidth
+        horizontalAlignment: root.hasGraphic ? Text.AlignLeft : (root.align === "left" ? Text.AlignLeft : (root.align === "right" ? Text.AlignRight : Text.AlignHCenter))
         visible: root.visibleValue
         text: root.hasGraphic ? root.graphicMetricText : root.valueText
         textFormat: Text.PlainText
