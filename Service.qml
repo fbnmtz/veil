@@ -26,6 +26,10 @@ Item {
   readonly property string strandedLockCheckScript: Qt.resolvedUrl("scripts/bash/stranded-lock-check.sh").toString().replace(/^file:\/\//, "")
   readonly property string wakeScript: Qt.resolvedUrl("scripts/bash/wake.sh").toString().replace(/^file:\/\//, "")
   readonly property string blankScript: Qt.resolvedUrl("scripts/bash/blank.sh").toString().replace(/^file:\/\//, "")
+  readonly property string userInfoScript: Qt.resolvedUrl("scripts/bash/user-info.sh").toString().replace(/^file:\/\//, "")
+  property string resolvedUsername: root.userName
+  property string resolvedFullName: ""
+  property string resolvedAvatarPath: ""
   property int lastVendorHour: -1
   property bool vendorResolveQueued: false
 
@@ -258,6 +262,11 @@ Item {
       fingerprintCheckProc.running = true;
   }
 
+  function refreshUserInfo() {
+    if (!userInfoProc.running)
+      userInfoProc.running = true;
+  }
+
   // Only definitive enrollment results may disable authentication.
   function applyFingerprintProbe(text) {
     var status = FingerprintModel.classifyProbe(text);
@@ -335,6 +344,8 @@ Item {
     Qt.callLater(function () {
       root.refreshBackground();
       root.refreshFingerprintStatus();
+      if (lockConfig.user && lockConfig.user.enabled === true)
+        root.refreshUserInfo();
     });
 
     return true;
@@ -667,6 +678,9 @@ Item {
         passwordText: root.enteredPassword
         config: lockConfig
         stats: lockStats
+        userUsername: root.resolvedUsername
+        userFullName: root.resolvedFullName
+        userAutoAvatarPath: root.resolvedAvatarPath
         onPasswordTextEdited: function (password) {
           root.enteredPassword = password;
         }
@@ -723,6 +737,9 @@ Item {
       passwordText: ""
       config: lockConfig
       stats: lockStats
+      userUsername: root.resolvedUsername
+      userFullName: root.resolvedFullName
+      userAutoAvatarPath: root.resolvedAvatarPath
     }
 
     MouseArea {
@@ -1052,6 +1069,31 @@ Item {
     command: [root.blankScript]
   }
 
+  Process {
+    id: userInfoProc
+    command: [root.userInfoScript]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var lines = String(text || "").split("\n");
+        for (var i = 0; i < lines.length; i++) {
+          var line = lines[i];
+          var eq = line.indexOf("=");
+          if (eq <= 0)
+            continue;
+          var key = line.slice(0, eq);
+          var val = line.slice(eq + 1).trim();
+          if (key === "username" && val.length > 0)
+            root.resolvedUsername = val;
+          else if (key === "fullName")
+            root.resolvedFullName = val;
+          else if (key === "avatarPath")
+            root.resolvedAvatarPath = val;
+        }
+      }
+    }
+  }
+
   Timer {
     id: idleBlankTimer
     // A resume reaches this as soon as the kernel thaws, seconds before the
@@ -1180,6 +1222,7 @@ Item {
     knownScreenCount = realScreenCount();
     refreshBackground();
     refreshFingerprintStatus();
+    refreshUserInfo();
     checkStrandedLock();
   }
 
@@ -1224,6 +1267,7 @@ Item {
     function preview(): string {
       root.refreshBackground();
       root.refreshFingerprintStatus();
+      root.refreshUserInfo();
       root.previewVisible = true;
       return "ok";
     }

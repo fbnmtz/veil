@@ -5,4 +5,5 @@ WidgetsTab 1.0 WidgetsTab.qml
 AppearanceTab 1.0 AppearanceTab.qml
 DisplayTab 1.0 DisplayTab.qml
 PasswordTab 1.0 PasswordTab.qml
+UserTab 1.0 UserTab.qml
 VendorsTab 1.0 VendorsTab.qml

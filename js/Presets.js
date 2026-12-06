@@ -106,6 +106,23 @@ function defaultConfig() {
       hourMode: "auto",
       manualHour: 12
     },
+    user: {
+      enabled: false,
+      showAvatar: true,
+      showName: true,
+      nameMode: "auto",          // auto | username | custom
+      customName: "",
+      avatarPath: "",            // "" = ~/.face / AccountsService / monogram
+      layout: "above",           // above | card | compact
+      avatarShape: "circle",     // circle | rounded | square
+      avatarSize: 88,
+      borderWidth: 2,
+      borderColor: "",           // "" = theme
+      background: "",            // "" = theme
+      textColor: "",             // "" = theme
+      fontScale: 1.0,
+      spacing: 16
+    },
     widgets: defaultWidgets()
   }
 }

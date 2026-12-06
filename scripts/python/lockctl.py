@@ -50,11 +50,31 @@ DEFAULTS = {
         "hourMode": "auto",
         "manualHour": 12,
     },
+    "user": {
+        "enabled": False,
+        "showAvatar": True,
+        "showName": True,
+        "nameMode": "auto",
+        "customName": "",
+        "avatarPath": "",
+        "layout": "above",
+        "avatarShape": "circle",
+        "avatarSize": 88,
+        "borderWidth": 2,
+        "borderColor": "",
+        "background": "",
+        "textColor": "",
+        "fontScale": 1.0,
+        "spacing": 16,
+    },
 }
 
 # No pre-configured "models". The user picks the background and widgets.
 SOURCES = {"theme", "video"}
 PASSWORD_STYLES = {"outline", "filled", "underline", "minimal", "pill", "glass"}
+USER_LAYOUTS = {"above", "card", "compact"}
+USER_AVATAR_SHAPES = {"circle", "rounded", "square"}
+USER_NAME_MODES = {"auto", "username", "custom"}
 VIDEO_KINDS = {"intro", "loop", "file"}
 ANIMATIONS = {"glint", "none"}
 WIDGET_TYPES = {
@@ -235,11 +255,34 @@ VALIDATORS = {
     "vendor.style": lambda v: as_slug_or_empty(v),
     "vendor.hourMode": lambda v: as_enum(v, {"auto", "manual"}),
     "vendor.manualHour": lambda v: as_int(v, 0, 23),
+    "user.enabled": as_bool,
+    "user.showAvatar": as_bool,
+    "user.showName": as_bool,
+    "user.nameMode": lambda v: as_enum(v, USER_NAME_MODES),
+    "user.customName": lambda v: as_plain_label(v),
+    "user.avatarPath": as_path,
+    "user.layout": lambda v: as_enum(v, USER_LAYOUTS),
+    "user.avatarShape": lambda v: as_enum(v, USER_AVATAR_SHAPES),
+    "user.avatarSize": lambda v: as_int(v, 40, 180),
+    "user.borderWidth": lambda v: as_int(v, 0, 8),
+    "user.borderColor": as_color_or_empty,
+    "user.background": as_color_or_empty,
+    "user.textColor": as_color_or_empty,
+    "user.fontScale": lambda v: as_float(v, 0.6, 2.0),
+    "user.spacing": lambda v: as_int(v, 4, 64),
     "widgets": as_widgets,
 }
 
 
 SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
+def as_plain_label(value, max_len=64):
+    if not isinstance(value, str) or len(value) > max_len:
+        raise ValueError(f"expected a label of at most {max_len} characters")
+    if any(c in value for c in ("\n", "\r", "\0")):
+        raise ValueError("label must not contain newlines")
+    return value.strip()
 
 
 def as_slug_or_empty(value):

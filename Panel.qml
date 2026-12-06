@@ -40,6 +40,7 @@ Panel {
   }
   readonly property string lockctlPath: Qt.resolvedUrl("scripts/python/lockctl.py").toString().replace(/^file:\/\//, "")
   readonly property string vendorsScript: Qt.resolvedUrl("scripts/python/vendors.py").toString().replace(/^file:\/\//, "")
+  readonly property string userInfoScript: Qt.resolvedUrl("scripts/bash/user-info.sh").toString().replace(/^file:\/\//, "")
 
   property var cfg: Config.defaults()
   property string statusText: ""
@@ -199,6 +200,25 @@ Panel {
   property int vendorPreviewHour: 12
   property string vendorPreviewFileName: ""
   property bool vendorPreviewQueued: false
+  // User badge settings & detected profile info.
+  readonly property bool userEnabled: root.setting("user", "enabled", false) === true
+  readonly property bool userShowAvatar: root.setting("user", "showAvatar", true) === true
+  readonly property bool userShowName: root.setting("user", "showName", true) === true
+  readonly property string userNameMode: String(root.setting("user", "nameMode", "auto"))
+  readonly property string userCustomName: String(root.setting("user", "customName", ""))
+  readonly property string userAvatarPath: String(root.setting("user", "avatarPath", ""))
+  readonly property string userLayout: String(root.setting("user", "layout", "above"))
+  readonly property string userAvatarShape: String(root.setting("user", "avatarShape", "circle"))
+  readonly property int userAvatarSize: Number(root.setting("user", "avatarSize", 88))
+  readonly property int userBorderWidth: Number(root.setting("user", "borderWidth", 2))
+  readonly property string userBorderColor: String(root.setting("user", "borderColor", ""))
+  readonly property string userBackgroundColor: String(root.setting("user", "background", ""))
+  readonly property string userTextColor: String(root.setting("user", "textColor", ""))
+  readonly property real userFontScale: Number(root.setting("user", "fontScale", 1.0))
+  readonly property int userSpacing: Number(root.setting("user", "spacing", 16))
+  property string detectedUsername: Quickshell.env("USER") || Quickshell.env("LOGNAME") || ""
+  property string detectedFullName: ""
+  property string detectedAvatarPath: ""
   readonly property var widgetTypes: Widgets.types()
   readonly property var zoneOptions: [
     {
@@ -538,13 +558,41 @@ Panel {
     }
   }
 
+  Process {
+    id: userInfoProc
+    command: [root.userInfoScript]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var lines = String(text || "").split("\n");
+        for (var i = 0; i < lines.length; i++) {
+          var line = lines[i];
+          var eq = line.indexOf("=");
+          if (eq <= 0)
+            continue;
+          var key = line.slice(0, eq);
+          var val = line.slice(eq + 1).trim();
+          if (key === "username" && val.length > 0)
+            root.detectedUsername = val;
+          else if (key === "fullName")
+            root.detectedFullName = val;
+          else if (key === "avatarPath")
+            root.detectedAvatarPath = val;
+        }
+      }
+    }
+  }
+
   onVendorIdChanged: root.refreshVendorPreview()
   onVendorStyleChanged: root.refreshVendorPreview()
   onVendorHourModeChanged: root.refreshVendorPreview()
   onVendorManualHourChanged: root.refreshVendorPreview()
   onOpenedChanged: {
-    if (root.opened)
+    if (root.opened) {
       root.refreshVendorPreview();
+      if (!userInfoProc.running)
+        userInfoProc.running = true;
+    }
   }
 
   Component.onCompleted: {
@@ -557,6 +605,8 @@ Panel {
       introVideosProc.running = true;
     if (!selectedVideoProc.running)
       selectedVideoProc.running = true;
+    if (!userInfoProc.running)
+      userInfoProc.running = true;
     root.refreshVendors();
   }
 
@@ -624,7 +674,7 @@ Panel {
       var content = panel.loadedContent;
       if (!content)
         return "closed";
-      if (["type", "widgets", "appearance", "display", "password", "vendors"].indexOf(name) < 0)
+      if (["type", "widgets", "appearance", "display", "password", "user", "vendors"].indexOf(name) < 0)
         return "unknown";
       content.activeTab = name;
       if (content.panelFlick)
@@ -665,7 +715,7 @@ Panel {
       property string activeTab: "type"
       implicitHeight: column.implicitHeight
       anchors.fill: parent
-      blocked: typeTab.inputFocused || displayTab.inputFocused || passwordTab.inputFocused
+      blocked: typeTab.inputFocused || displayTab.inputFocused || passwordTab.inputFocused || userTab.inputFocused
       onCloseRequested: root.close()
       onTabRequested: function (direction) {
         root.switchPanel(direction);
@@ -763,47 +813,38 @@ Panel {
             width: column.width
           }
 
-          ButtonGroup {
+          Flow {
             id: tabButtons
             width: column.width
             spacing: Style.spacing.sm
-            fontSize: Style.font.bodySmall
-            options: [
-              {
-                value: "type",
-                label: strings.t("tab.type"),
-                icon: "󰨇"
-              },
-              {
-                value: "widgets",
-                label: strings.t("tab.widgets"),
-                icon: "󰓚"
-              },
-              {
-                value: "appearance",
-                label: strings.t("tab.appearance"),
-                icon: "󰏘"
-              },
-              {
-                value: "display",
-                label: strings.t("tab.display"),
-                icon: "󰍹"
-              },
-              {
-                value: "password",
-                label: strings.t("tab.password"),
-                icon: "󰌾"
-              },
-              {
-                value: "vendors",
-                label: strings.t("tab.vendors"),
-                icon: "󰏖"
+
+            Repeater {
+              model: [
+                { value: "type", label: strings.t("tab.type"), icon: "󰨇" },
+                { value: "widgets", label: strings.t("tab.widgets"), icon: "󰓚" },
+                { value: "appearance", label: strings.t("tab.appearance"), icon: "󰏘" },
+                { value: "display", label: strings.t("tab.display"), icon: "󰍹" },
+                { value: "password", label: strings.t("tab.password"), icon: "󰌾" },
+                { value: "user", label: strings.t("tab.user"), icon: "󰀄" },
+                { value: "vendors", label: strings.t("tab.vendors"), icon: "󰏖" }
+              ]
+
+              delegate: Button {
+                required property var modelData
+                text: modelData.label
+                iconText: modelData.icon
+                selected: keyCatcher.activeTab === modelData.value
+                bordered: true
+                foreground: Commons.Color.foreground
+                background: Commons.Color.background
+                accent: Commons.Color.accent
+                fontFamily: Style.font.family
+                fontSize: Style.font.bodySmall
+                onClicked: {
+                  keyCatcher.activeTab = modelData.value;
+                  flick.contentY = 0;
+                }
               }
-            ]
-            value: keyCatcher.activeTab
-            onChanged: function (next) {
-              keyCatcher.activeTab = next;
-              flick.contentY = 0;
             }
           }
 
@@ -845,6 +886,14 @@ Panel {
             id: passwordTab
             width: column.width
             visible: keyCatcher.activeTab === "password"
+            panelRoot: root
+            strings: root.translations
+          }
+
+          UserTab {
+            id: userTab
+            width: column.width
+            visible: keyCatcher.activeTab === "user"
             panelRoot: root
             strings: root.translations
           }

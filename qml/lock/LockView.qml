@@ -20,9 +20,16 @@ Item {
   property string passwordText: ""
   property bool syncingPasswordText: false
 
-  // Injected by Service.qml: user config and the shared data provider.
+  // Injected by Service.qml: user config, stats, and resolved user profile.
   property var config: null
   property var stats: null
+  property string userUsername: ""
+  property string userFullName: ""
+  property string userAutoAvatarPath: ""
+  readonly property int userSpacing: {
+    var raw = root.config && root.config.user ? Number(root.config.user.spacing) : 16;
+    return isFinite(raw) ? Math.max(4, Math.min(64, Math.round(raw))) : 16;
+  }
 
   // No pre-configured models; zones use the default layout.
   function zoneGeometry(name) {
@@ -339,6 +346,17 @@ Item {
       stats: root.stats
       lockConfig: root.config
       active: root.loadBackground
+    }
+
+    UserBadge {
+      id: userBadge
+      anchors.bottom: inputField.top
+      anchors.bottomMargin: root.userSpacing
+      anchors.horizontalCenter: inputField.horizontalCenter
+      config: root.config
+      username: root.userUsername
+      fullName: root.userFullName
+      autoAvatarPath: root.userAutoAvatarPath
     }
 
     BorderSurface {
