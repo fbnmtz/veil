@@ -52,6 +52,7 @@ DEFAULTS = {
         "style": "firewatch",
         "hourMode": "auto",
         "manualHour": 12,
+        "loopInterval": 0.5,
     },
     "user": {
         "enabled": False,
@@ -316,8 +317,9 @@ VALIDATORS = {
     "vendor.enabled": as_bool,
     "vendor.id": lambda v: as_slug_or_empty(v),
     "vendor.style": lambda v: as_slug_or_empty(v),
-    "vendor.hourMode": lambda v: as_enum(v, {"auto", "manual"}),
+    "vendor.hourMode": lambda v: as_enum(v, {"auto", "manual", "loop"}),
     "vendor.manualHour": lambda v: as_int(v, 0, 23),
+    "vendor.loopInterval": lambda v: as_float(v, 0.1, 60.0),
     "user.enabled": as_bool,
     "user.showAvatar": as_bool,
     "user.showName": as_bool,

@@ -108,7 +108,8 @@ function defaultConfig() {
       id: "dynamic-wallpaper",
       style: "firewatch",
       hourMode: "auto",
-      manualHour: 12
+      manualHour: 12,
+      loopInterval: 0.5
     },
     user: {
       enabled: false,

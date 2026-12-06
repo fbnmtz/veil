@@ -347,12 +347,16 @@ Panel {
   readonly property string vendorStyle: String(root.setting("vendor", "style", "firewatch"))
   readonly property string vendorHourMode: String(root.setting("vendor", "hourMode", "auto"))
   readonly property int vendorManualHour: Number(root.setting("vendor", "manualHour", 12))
+  readonly property real vendorLoopInterval: Number(root.setting("vendor", "loopInterval", 0.5))
   property var vendorCatalog: []
   property int vendorCurrentHour: new Date().getHours()
   property string vendorPreviewImagePath: ""
   property int vendorPreviewHour: 12
   property string vendorPreviewFileName: ""
   property bool vendorPreviewQueued: false
+  property var vendorPreviewFrames: []
+  property int vendorPreviewLoopIndex: 0
+  property string vendorPreviewLoopKey: ""
   // User badge settings & detected profile info.
   readonly property bool userEnabled: root.setting("user", "enabled", false) === true
   readonly property bool userShowAvatar: root.setting("user", "showAvatar", true) === true
@@ -660,6 +664,9 @@ Panel {
   function refreshVendorPreview() {
     if (!root.vendorId || root.vendorId.length === 0)
       return;
+    var loopKey = root.vendorId + ":" + root.vendorStyle + ":" + root.vendorHourMode;
+    if (root.vendorHourMode === "loop" && loopKey === root.vendorPreviewLoopKey && root.vendorPreviewFrames.length > 0)
+      return;
     if (vendorPreviewProc.running) {
       root.vendorPreviewQueued = true;
       return;
@@ -822,6 +829,17 @@ Panel {
         try {
           var parsed = JSON.parse(String(vendorPreviewStdout.text || ""));
           if (parsed && parsed.ok) {
+            var mode = String(parsed.hourMode || "auto");
+            var key = String(parsed.vendorId || "") + ":" + String(parsed.styleId || "") + ":" + mode;
+            if (mode === "loop" && Array.isArray(parsed.frames) && parsed.frames.length > 0) {
+              root.vendorPreviewFrames = parsed.frames;
+              root.vendorPreviewLoopIndex = 0;
+              root.vendorPreviewLoopKey = key;
+            } else {
+              root.vendorPreviewFrames = [];
+              root.vendorPreviewLoopIndex = 0;
+              root.vendorPreviewLoopKey = "";
+            }
             var path = String(parsed.imagePath || "");
             var parts = path.split("/");
             root.vendorPreviewImagePath = path;
@@ -836,6 +854,31 @@ Panel {
         root.vendorPreviewQueued = false;
         root.refreshVendorPreview();
       }
+    }
+  }
+
+  Timer {
+    id: vendorPreviewLoopTimer
+    interval: {
+      var sec = Number(root.vendorLoopInterval);
+      if (!isFinite(sec))
+        sec = 0.5;
+      return Math.max(100, Math.min(60000, Math.round(sec * 1000)));
+    }
+    repeat: true
+    running: root.opened && root.vendorEnabled && root.vendorHourMode === "loop" && root.vendorPreviewFrames.length > 1
+    onTriggered: {
+      if (!root.vendorPreviewFrames || root.vendorPreviewFrames.length < 2)
+        return;
+      root.vendorPreviewLoopIndex = (root.vendorPreviewLoopIndex + 1) % root.vendorPreviewFrames.length;
+      var frame = root.vendorPreviewFrames[root.vendorPreviewLoopIndex];
+      if (!frame || !frame.path)
+        return;
+      var path = String(frame.path);
+      var parts = path.split("/");
+      root.vendorPreviewImagePath = path;
+      root.vendorPreviewHour = Number(frame.hour !== undefined ? frame.hour : 0);
+      root.vendorPreviewFileName = parts.length > 0 ? parts[parts.length - 1] : "";
     }
   }
 
@@ -1058,28 +1101,34 @@ Panel {
             }
             trailingControl: Component {
               Row {
-                spacing: Style.space(4)
+                spacing: Style.space(8)
 
                 PanelActionButton {
+                  anchors.verticalCenter: parent.verticalCenter
                   iconText: "󰈈"
                   tooltipText: strings.t("action.preview")
                   fontFamily: Style.font.family
+                  fontSize: Style.font.subtitle * 1.5
                   foreground: Commons.Color.popups.text
                   onClicked: root.preview()
                 }
 
                 PanelActionButton {
+                  anchors.verticalCenter: parent.verticalCenter
                   iconText: "󰑐"
                   tooltipText: strings.t("action.reload")
                   fontFamily: Style.font.family
+                  fontSize: Style.font.subtitle * 1.5
                   foreground: Commons.Color.popups.text
                   onClicked: root.reload()
                 }
 
                 PanelActionButton {
+                  anchors.verticalCenter: parent.verticalCenter
                   iconText: root.inTraySection ? "󱊔" : "󰌾"
                   tooltipText: root.inTraySection ? strings.t("action.barHint") : strings.t("action.trayHint")
                   fontFamily: Style.font.family
+                  fontSize: Style.font.subtitle * 1.5
                   foreground: Commons.Color.popups.text
                   onClicked: root.toggleLocation()
                 }

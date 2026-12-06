@@ -59,16 +59,107 @@ Item {
     player.play();
   }
 
-  BackgroundMedia {
+  Item {
     id: poster
     objectName: "lockWallpaper"
     anchors.fill: parent
-    path: root.active ? ((Util.isVideoPath(root.imagePath) ? root.posterPath : root.imagePath)) : ""
-    version: root.imageVersion
-    cached: true
-    constrainDecode: true
-    decodeSize: root.decodeSize.width > 0 && root.decodeSize.height > 0 ? root.decodeSize : Qt.size(width, height)
     visible: !player.visible
+
+    readonly property string targetPath: root.active ? (Util.isVideoPath(root.imagePath) ? root.posterPath : root.imagePath) : ""
+    readonly property int targetVersion: root.imageVersion
+    readonly property size effectiveDecodeSize: root.decodeSize.width > 0 && root.decodeSize.height > 0 ? root.decodeSize : Qt.size(width, height)
+
+    property int frontSlot: 0
+    property string pendingSlot: ""
+    property string slot0Path: ""
+    property int slot0Version: 0
+    property string slot1Path: ""
+    property int slot1Version: 0
+
+    function syncTarget() {
+      var path = poster.targetPath;
+      var ver = poster.targetVersion;
+      if (path.length === 0) {
+        poster.slot0Path = "";
+        poster.slot0Version = 0;
+        poster.slot1Path = "";
+        poster.slot1Version = 0;
+        poster.frontSlot = 0;
+        poster.pendingSlot = "";
+        return;
+      }
+
+      var frontPath = poster.frontSlot === 0 ? poster.slot0Path : poster.slot1Path;
+      var frontVer = poster.frontSlot === 0 ? poster.slot0Version : poster.slot1Version;
+      if (frontPath.length === 0) {
+        poster.slot0Path = path;
+        poster.slot0Version = ver;
+        poster.frontSlot = 0;
+        poster.pendingSlot = "";
+        return;
+      }
+      if (frontPath === path && frontVer === ver) {
+        poster.pendingSlot = "";
+        return;
+      }
+
+      var back = poster.frontSlot === 0 ? 1 : 0;
+      if (back === 0) {
+        poster.pendingSlot = "0";
+        poster.slot0Path = path;
+        poster.slot0Version = ver;
+        if (slot0.ready) {
+          poster.frontSlot = 0;
+          poster.pendingSlot = "";
+        }
+      } else {
+        poster.pendingSlot = "1";
+        poster.slot1Path = path;
+        poster.slot1Version = ver;
+        if (slot1.ready) {
+          poster.frontSlot = 1;
+          poster.pendingSlot = "";
+        }
+      }
+    }
+
+    onTargetPathChanged: syncTarget()
+    onTargetVersionChanged: syncTarget()
+    Component.onCompleted: syncTarget()
+
+    BackgroundMedia {
+      id: slot0
+      anchors.fill: parent
+      z: poster.frontSlot === 0 ? 1 : 0
+      path: poster.slot0Path
+      version: poster.slot0Version
+      cached: true
+      constrainDecode: true
+      decodeSize: poster.effectiveDecodeSize
+      onReadyChanged: {
+        if (ready && poster.pendingSlot === "0") {
+          poster.frontSlot = 0;
+          poster.pendingSlot = "";
+        }
+      }
+    }
+
+    BackgroundMedia {
+      id: slot1
+      anchors.fill: parent
+      z: poster.frontSlot === 1 ? 1 : 0
+      path: poster.slot1Path
+      version: poster.slot1Version
+      cached: true
+      constrainDecode: true
+      decodeSize: poster.effectiveDecodeSize
+      onReadyChanged: {
+        if (ready && poster.pendingSlot === "1") {
+          poster.frontSlot = 1;
+          poster.pendingSlot = "";
+        }
+      }
+    }
   }
 
   MultiEffect {

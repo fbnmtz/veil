@@ -21,6 +21,43 @@ Column {
   readonly property var currentStyle: root.panelRoot ? root.panelRoot.activeVendorStyleObj() : null
   readonly property bool supportsHour: !!(currentStyle ? currentStyle.supportsHour : (currentVendor && currentVendor.supportsHour))
   readonly property bool hasCustomizations: !!(currentStyle && currentStyle.hasCustomizations)
+  property string pendingStyleId: ""
+  readonly property string activeStyleId: root.pendingStyleId.length > 0
+    ? root.pendingStyleId
+    : (root.currentStyle ? String(root.currentStyle.id) : (root.panelRoot ? root.panelRoot.vendorStyle : ""))
+
+  Connections {
+    target: root.panelRoot
+    function onVendorStyleChanged() {
+      if (root.panelRoot && root.panelRoot.vendorStyle === root.pendingStyleId)
+        root.pendingStyleId = "";
+    }
+    function onVendorIdChanged() {
+      root.pendingStyleId = "";
+    }
+  }
+
+  function stepVendorStyle(delta) {
+    if (!root.panelRoot)
+      return;
+    var options = root.panelRoot.vendorStyleDropdownOptions();
+    if (!options || options.length < 2)
+      return;
+    var currentId = root.activeStyleId;
+    var idx = -1;
+    for (var i = 0; i < options.length; i++) {
+      if (String(options[i].value) === currentId) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx < 0)
+      idx = 0;
+    var nextIdx = (idx + delta + options.length) % options.length;
+    var nextId = String(options[nextIdx].value);
+    root.pendingStyleId = nextId;
+    root.panelRoot.setValue("vendor.style", nextId);
+  }
 
   spacing: Style.space(8)
 
@@ -52,6 +89,7 @@ Column {
         spacing: Style.space(4)
 
         Rectangle {
+          id: previewFrame
           width: parent.width
           height: Style.space(156)
           radius: Style.cornerRadius
@@ -60,18 +98,90 @@ Column {
           border.width: Math.max(1, Style.space(1))
           border.color: Qt.rgba(Commons.Color.popups.text.r, Commons.Color.popups.text.g, Commons.Color.popups.text.b, 0.14)
 
+          readonly property string targetSource: {
+            if (!root.panelRoot)
+              return "";
+            if (root.activeMode === "vendor" && root.panelRoot.vendorPreviewImagePath.length > 0)
+              return Commons.Util.fileUrl(root.panelRoot.vendorPreviewImagePath);
+            if (root.panelRoot.backgroundImagePath.length > 0)
+              return Commons.Util.fileUrl(root.panelRoot.backgroundImagePath);
+            return Commons.Util.fileUrl(root.panelRoot.stateHome + "/omarchy/current/background");
+          }
+          property int frontSlot: 0
+          property string pendingSlot: ""
+          property string slot0Source: ""
+          property string slot1Source: ""
+
+          function syncPreviewTarget() {
+            var next = previewFrame.targetSource;
+            if (next.length === 0) {
+              previewFrame.slot0Source = "";
+              previewFrame.slot1Source = "";
+              previewFrame.frontSlot = 0;
+              previewFrame.pendingSlot = "";
+              return;
+            }
+            var frontSrc = previewFrame.frontSlot === 0 ? previewFrame.slot0Source : previewFrame.slot1Source;
+            if (frontSrc.length === 0) {
+              previewFrame.slot0Source = next;
+              previewFrame.frontSlot = 0;
+              previewFrame.pendingSlot = "";
+              return;
+            }
+            if (frontSrc === next) {
+              previewFrame.pendingSlot = "";
+              return;
+            }
+            var back = previewFrame.frontSlot === 0 ? 1 : 0;
+            if (back === 0) {
+              previewFrame.pendingSlot = "0";
+              previewFrame.slot0Source = next;
+              if (previewImg0.status === Image.Ready) {
+                previewFrame.frontSlot = 0;
+                previewFrame.pendingSlot = "";
+              }
+            } else {
+              previewFrame.pendingSlot = "1";
+              previewFrame.slot1Source = next;
+              if (previewImg1.status === Image.Ready) {
+                previewFrame.frontSlot = 1;
+                previewFrame.pendingSlot = "";
+              }
+            }
+          }
+
+          onTargetSourceChanged: syncPreviewTarget()
+          Component.onCompleted: syncPreviewTarget()
+
           Image {
+            id: previewImg0
             anchors.fill: parent
+            z: previewFrame.frontSlot === 0 ? 1 : 0
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            source: {
-              if (!root.panelRoot)
-                return "";
-              if (root.activeMode === "vendor" && root.panelRoot.vendorPreviewImagePath.length > 0)
-                return Commons.Util.fileUrl(root.panelRoot.vendorPreviewImagePath);
-              if (root.panelRoot.backgroundImagePath.length > 0)
-                return Commons.Util.fileUrl(root.panelRoot.backgroundImagePath);
-              return Commons.Util.fileUrl(root.panelRoot.stateHome + "/omarchy/current/background");
+            cache: true
+            source: previewFrame.slot0Source
+            onStatusChanged: {
+              if (status === Image.Ready && previewFrame.pendingSlot === "0") {
+                previewFrame.frontSlot = 0;
+                previewFrame.pendingSlot = "";
+              }
+            }
+          }
+
+          Image {
+            id: previewImg1
+            anchors.fill: parent
+            z: previewFrame.frontSlot === 1 ? 1 : 0
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: true
+            source: previewFrame.slot1Source
+            onStatusChanged: {
+              if (status === Image.Ready && previewFrame.pendingSlot === "1") {
+                previewFrame.frontSlot = 1;
+                previewFrame.pendingSlot = "";
+              }
             }
           }
 
@@ -335,18 +445,50 @@ Column {
             }
           }
 
-          SearchableDropdown {
-            id: vendorStyleDropdown
+          Row {
             width: parent.width
             visible: root.panelRoot ? root.panelRoot.vendorCatalog.length > 0 : false
-            showLabel: false
-            label: root.strings ? root.strings.t("vendors.style") : ""
-            value: root.currentStyle ? String(root.currentStyle.id) : (root.panelRoot ? root.panelRoot.vendorStyle : "")
-            options: root.panelRoot ? root.panelRoot.vendorStyleDropdownOptions() : []
-            fontFamily: Style.font.family
-            onChanged: function (next) {
-              if (root.panelRoot)
+            spacing: Style.space(4)
+
+            SearchableSelect {
+              id: vendorStyleDropdown
+              anchors.verticalCenter: parent.verticalCenter
+              width: Math.max(0, parent.width - prevStyleBtn.width - nextStyleBtn.width - Style.space(8))
+              showLabel: false
+              label: root.strings ? root.strings.t("vendors.style") : ""
+              value: root.activeStyleId
+              options: root.panelRoot ? root.panelRoot.vendorStyleDropdownOptions() : []
+              fontFamily: Style.font.family
+              onChanged: function (next) {
+                if (!root.panelRoot)
+                  return;
+                root.pendingStyleId = String(next);
                 root.panelRoot.setValue("vendor.style", next);
+              }
+            }
+
+            PanelActionButton {
+              id: prevStyleBtn
+              anchors.verticalCenter: parent.verticalCenter
+              enabled: vendorStyleDropdown.options.length > 1
+              focusable: true
+              iconText: "󰅁"
+              tooltipText: root.strings ? root.strings.t("vendors.prevStyle") : "Previous style"
+              fontFamily: Style.font.family
+              foreground: Commons.Color.popups.text
+              onClicked: root.stepVendorStyle(-1)
+            }
+
+            PanelActionButton {
+              id: nextStyleBtn
+              anchors.verticalCenter: parent.verticalCenter
+              enabled: vendorStyleDropdown.options.length > 1
+              focusable: true
+              iconText: "󰅂"
+              tooltipText: root.strings ? root.strings.t("vendors.nextStyle") : "Next style"
+              fontFamily: Style.font.family
+              foreground: Commons.Color.popups.text
+              onClicked: root.stepVendorStyle(1)
             }
           }
 
@@ -354,8 +496,9 @@ Column {
             width: parent.width
             visible: root.supportsHour
             options: [
-              { value: "auto", label: root.strings ? root.strings.t("vendors.hourAuto") : "", icon: "󰔚" },
-              { value: "manual", label: root.strings ? root.strings.t("vendors.hourManual") : "", icon: "󰧓" }
+              { value: "auto", label: root.strings ? root.strings.t("vendors.hourAuto") : "", tooltip: root.strings ? root.strings.t("vendors.hourAutoTooltip") : "", icon: "󰔚" },
+              { value: "manual", label: root.strings ? root.strings.t("vendors.hourManual") : "", icon: "󰧓" },
+              { value: "loop", label: root.strings ? root.strings.t("vendors.hourLoop") : "", icon: "󰑖" }
             ]
             value: root.panelRoot ? root.panelRoot.vendorHourMode : "auto"
             onChanged: function (next) {
@@ -386,6 +529,35 @@ Column {
               onReleased: function (next) {
                 if (root.panelRoot)
                   root.panelRoot.setValue("vendor.manualHour", Math.round(next));
+              }
+            }
+          }
+
+          Column {
+            width: parent.width
+            visible: root.supportsHour && (root.panelRoot ? root.panelRoot.vendorHourMode === "loop" : false)
+            spacing: Style.spacing.xs
+
+            PlainText {
+              width: parent.width
+              text: {
+                var sec = Math.round(vendorLoopSlider.liveValue * 10) / 10;
+                var formatted = Commons.I18n.formatNumber(sec, 1);
+                return root.strings ? root.strings.t("vendors.loopIntervalValue").arg(formatted) : "";
+              }
+            }
+
+            PanelSlider {
+              id: vendorLoopSlider
+              width: parent.width
+              bar: root.panelRoot ? root.panelRoot.bar : null
+              value: root.panelRoot ? root.panelRoot.vendorLoopInterval : 0.5
+              minimum: 0.1
+              maximum: 10.0
+              step: 0.1
+              onReleased: function (next) {
+                if (root.panelRoot)
+                  root.panelRoot.setValue("vendor.loopInterval", Math.round(next * 10) / 10);
               }
             }
           }

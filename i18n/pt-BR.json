@@ -229,5 +229,13 @@
   "veil.disabledTooltip": "Tela de bloqueio padrão do Omarchy ativa — ative para aplicar o Veil",
   "user.layout.above": "Empilhado",
   "user.layout.card": "Cartão",
-  "user.layout.compact": "Compacto"
+  "user.layout.compact": "Compacto",
+  "vendors.hourAuto": "Auto",
+  "vendors.hourAutoTooltip": "Auto (relógio)",
+  "vendors.hourManual": "Manual",
+  "vendors.hourLoop": "Loop",
+  "vendors.prevStyle": "Estilo anterior",
+  "vendors.nextStyle": "Próximo estilo",
+  "vendors.hourValue": "Hora: %1:00",
+  "vendors.loopIntervalValue": "Intervalo: %1 s"
 }

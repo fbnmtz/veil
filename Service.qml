@@ -32,6 +32,17 @@ Item {
   property string resolvedAvatarPath: ""
   property int lastVendorHour: -1
   property bool vendorResolveQueued: false
+  property var vendorLoopFrames: []
+  property int vendorLoopIndex: 0
+  property string vendorLoopKey: ""
+  readonly property int vendorLoopIntervalMs: {
+    var v = lockConfig.vendor || {};
+    var sec = Number(v.loopInterval !== undefined ? v.loopInterval : 0.5);
+    if (!isFinite(sec))
+      sec = 0.5;
+    return Math.max(100, Math.min(60000, Math.round(sec * 1000)));
+  }
+  readonly property bool vendorLoopRunning: lockConfig.enabled && (root.locked || root.previewVisible) && !!(lockConfig.vendor && lockConfig.vendor.enabled === true && String(lockConfig.vendor.hourMode || "auto") === "loop" && root.vendorLoopFrames.length > 1)
 
   property bool lockRequested: false
   property bool pendingSessionLock: false
@@ -228,13 +239,16 @@ Item {
     var v = lockConfig.vendor || {};
     if (v.enabled === true && String(v.id || "").length > 0) {
       root.lastVendorHour = new Date().getHours();
+      var hourMode = String(v.hourMode || "auto");
+      var manualHour = v.manualHour !== undefined ? Number(v.manualHour) : 12;
+      var loopKey = String(v.id || "") + ":" + String(v.style || "") + ":" + hourMode;
+      if (hourMode === "loop" && loopKey === root.vendorLoopKey && root.vendorLoopFrames.length > 0)
+        return;
       if (vendorResolveProc.running) {
         root.vendorResolveQueued = true;
         return;
       }
       root.vendorResolveQueued = false;
-      var hourMode = String(v.hourMode || "auto");
-      var manualHour = v.manualHour !== undefined ? Number(v.manualHour) : 12;
       vendorResolveProc.command = [
         "python3",
         root.vendorsScript,
@@ -247,6 +261,9 @@ Item {
       vendorResolveProc.running = true;
       return;
     }
+    root.vendorLoopFrames = [];
+    root.vendorLoopIndex = 0;
+    root.vendorLoopKey = "";
     root.refreshStandardBackground();
   }
 
@@ -940,6 +957,26 @@ Item {
     }
   }
 
+  Timer {
+    id: vendorLoopTimer
+    interval: root.vendorLoopIntervalMs
+    repeat: true
+    running: root.vendorLoopRunning
+    onTriggered: {
+      if (!root.vendorLoopFrames || root.vendorLoopFrames.length < 2)
+        return;
+      root.vendorLoopIndex = (root.vendorLoopIndex + 1) % root.vendorLoopFrames.length;
+      var frame = root.vendorLoopFrames[root.vendorLoopIndex];
+      if (!frame || !frame.path)
+        return;
+      var nextPath = String(frame.path);
+      if (nextPath !== root.backgroundPath) {
+        root.videoPosterPath = "";
+        root.backgroundPath = nextPath;
+      }
+    }
+  }
+
   Process {
     id: vendorResolveProc
     stdout: StdioCollector {
@@ -949,6 +986,9 @@ Item {
     onExited: function (exitCode) {
       var v = lockConfig.vendor || {};
       if (v.enabled !== true) {
+        root.vendorLoopFrames = [];
+        root.vendorLoopIndex = 0;
+        root.vendorLoopKey = "";
         if (root.vendorResolveQueued) {
           root.vendorResolveQueued = false;
           root.refreshBackground();
@@ -960,8 +1000,21 @@ Item {
         try {
           var parsed = JSON.parse(String(vendorResolveStdout.text || ""));
           if (parsed && parsed.ok && parsed.imagePath && String(parsed.imagePath).charAt(0) === "/") {
+            var resolvedMode = String(parsed.hourMode || "auto");
+            var resolvedKey = String(parsed.vendorId || "") + ":" + String(parsed.styleId || "") + ":" + resolvedMode;
+            if (resolvedMode === "loop" && Array.isArray(parsed.frames) && parsed.frames.length > 0) {
+              root.vendorLoopFrames = parsed.frames;
+              root.vendorLoopIndex = 0;
+              root.vendorLoopKey = resolvedKey;
+            } else {
+              root.vendorLoopFrames = [];
+              root.vendorLoopIndex = 0;
+              root.vendorLoopKey = "";
+            }
             var nextPath = String(parsed.imagePath);
-            var sig = "vendor:" + String(parsed.vendorId || "") + ":" + String(parsed.styleId || "") + ":" + String(parsed.hour) + ":" + nextPath;
+            var sig = resolvedMode === "loop"
+              ? ("vendor-loop:" + resolvedKey)
+              : ("vendor:" + String(parsed.vendorId || "") + ":" + String(parsed.styleId || "") + ":" + String(parsed.hour) + ":" + nextPath);
             if (nextPath !== root.backgroundPath) {
               root.videoPosterPath = "";
               root.backgroundPath = nextPath;
@@ -978,8 +1031,12 @@ Item {
           console.warn("veil: failed to parse vendor resolve output:", error);
         }
       }
-      if (!applied)
+      if (!applied) {
+        root.vendorLoopFrames = [];
+        root.vendorLoopIndex = 0;
+        root.vendorLoopKey = "";
         root.refreshStandardBackground(false);
+      }
       if (root.vendorResolveQueued) {
         root.vendorResolveQueued = false;
         root.refreshBackground();

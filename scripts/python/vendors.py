@@ -77,18 +77,88 @@ def find_hourly_image(style_dir: Path, hour: int) -> Path | None:
                 return candidate
     files = sorted(
         f for f in style_dir.iterdir()
-        if f.is_file() and not f.is_symlink() and f.suffix.lower() in ALLOWED_IMAGE_EXTS
+        if f.is_file()
+        and not f.is_symlink()
+        and not f.name.startswith(".")
+        and f.suffix.lower() in ALLOWED_IMAGE_EXTS
     )
     return files[0] if files else None
 
 
+def list_hourly_frames(style_dir: Path) -> list[dict]:
+    """Return ordered unique frame paths for an hourly vendor style."""
+    if not style_dir.is_dir() or style_dir.is_symlink():
+        return []
+    raw_frames: list[tuple[int, Path, tuple[int, int] | None]] = []
+    for h in range(24):
+        for ext in ALLOWED_IMAGE_EXTS:
+            candidate = style_dir / f"{h}{ext}"
+            if candidate.is_file() and not candidate.is_symlink():
+                try:
+                    st = candidate.stat()
+                    identity = (st.st_dev, st.st_ino)
+                except OSError:
+                    identity = None
+                raw_frames.append((h, candidate, identity))
+                break
+
+    if not raw_frames:
+        files = sorted(
+            f for f in style_dir.iterdir()
+            if f.is_file()
+            and not f.is_symlink()
+            and not f.name.startswith(".")
+            and f.suffix.lower() in ALLOWED_IMAGE_EXTS
+        )
+        for idx, f in enumerate(files):
+            try:
+                st = f.stat()
+                identity = (st.st_dev, st.st_ino)
+            except OSError:
+                identity = None
+            raw_frames.append((idx, f, identity))
+
+    if not raw_frames:
+        return []
+
+    # Collapse consecutive hardlinked duplicate hours (and wrap-around repeats)
+    # so Loop mode produces a visible transition on every step.
+    deduped: list[tuple[int, Path, tuple[int, int] | None]] = []
+    for item in raw_frames:
+        if deduped and item[2] is not None and deduped[-1][2] == item[2]:
+            continue
+        deduped.append(item)
+    while len(deduped) > 1 and deduped[0][2] is not None and deduped[-1][2] == deduped[0][2]:
+        deduped.pop()
+
+    return [{"hour": h, "path": str(path)} for h, path, _ in deduped]
+
+
 def count_hourly_images(style_dir: Path) -> int:
+    """Count distinct image files in an hourly style directory."""
     if not style_dir.is_dir() or style_dir.is_symlink():
         return 0
-    return sum(
-        1 for f in style_dir.iterdir()
-        if f.is_file() and not f.is_symlink() and f.suffix.lower() in ALLOWED_IMAGE_EXTS
-    )
+    seen_inodes: set[tuple[int, int]] = set()
+    fallback_count = 0
+    for f in style_dir.iterdir():
+        if (
+            not f.is_file()
+            or f.is_symlink()
+            or f.name.startswith(".")
+            or f.suffix.lower() not in ALLOWED_IMAGE_EXTS
+        ):
+            continue
+        try:
+            st = f.stat()
+            seen_inodes.add((st.st_dev, st.st_ino))
+        except OSError:
+            fallback_count += 1
+    return len(seen_inodes) + fallback_count
+
+
+def format_image_count_description(count: int) -> str:
+    unit = "image" if count == 1 else "images"
+    return f"24-hour cycle ({count} {unit})"
 
 
 def discover_dynamic_wallpaper(vendor_dir: Path, hour: int) -> dict | None:
@@ -107,7 +177,7 @@ def discover_dynamic_wallpaper(vendor_dir: Path, hour: int) -> dict | None:
         styles.append({
             "id": entry.name,
             "label": format_label(entry.name),
-            "description": f"24-hour cycle ({total} images)",
+            "description": format_image_count_description(total),
             "supportsHour": True,
             "capabilities": ["background"],
             "previewPath": str(preview) if preview else "",
@@ -184,6 +254,9 @@ def discover_manifest_vendor(vendor_dir: Path, hour: int) -> dict | None:
                     supports_hour = True
                     vendor_supports_hour = True
                     style_caps.append("background")
+                    if not item.get("description"):
+                        item = dict(item)
+                        item["description"] = format_image_count_description(count_hourly_images(target))
             elif mode == "static":
                 target = safe_subpath(vendor_dir, str(bg.get("path", "")))
                 if target and target.is_file() and target.suffix.lower() in ALLOWED_IMAGE_EXTS:
@@ -286,6 +359,8 @@ def public_vendor(vendor: dict) -> dict:
 
 
 def resolve_vendor(vendor_id: str, style_id: str, hour_mode: str = "auto", manual_hour: int = 12) -> dict:
+    if hour_mode not in ("auto", "manual", "loop"):
+        hour_mode = "auto"
     hour = current_hour() if hour_mode != "manual" else max(0, min(23, int(manual_hour)))
     vendors = discover_vendors(hour)
     if not vendors:
@@ -311,10 +386,17 @@ def resolve_vendor(vendor_id: str, style_id: str, hour_mode: str = "auto", manua
         style = styles[0]
 
     image_path = ""
+    frames = []
     if style.get("_bgMode") == "hourly" and style.get("_bgDir"):
-        img = find_hourly_image(Path(style["_bgDir"]), hour)
-        if img:
-            image_path = str(img)
+        bg_dir = Path(style["_bgDir"])
+        frames = list_hourly_frames(bg_dir)
+        if hour_mode == "loop" and frames:
+            hour = int(frames[0]["hour"])
+            image_path = str(frames[0]["path"])
+        else:
+            img = find_hourly_image(bg_dir, hour)
+            if img:
+                image_path = str(img)
     elif style.get("_bgMode") == "static" and style.get("_bgFile"):
         image_path = style["_bgFile"]
 
@@ -325,10 +407,11 @@ def resolve_vendor(vendor_id: str, style_id: str, hour_mode: str = "auto", manua
         "vendorName": vendor["name"],
         "styleId": style["id"],
         "styleLabel": style["label"],
-        "hourMode": "manual" if hour_mode == "manual" else "auto",
+        "hourMode": hour_mode,
         "hour": hour,
         "supportsHour": bool(style.get("supportsHour", False)),
         "imagePath": image_path,
+        "frames": frames,
         "hasCustomizations": bool(style.get("hasCustomizations", False)),
         "customizations": customizations,
     }
@@ -357,7 +440,7 @@ def main(argv) -> int:
         print(json.dumps(resolve_vendor(vendor_id, style_id, hour_mode, manual_hour), ensure_ascii=False))
         return 0
 
-    print("usage: vendors.py list [hour] | resolve <vendor_id> [style_id] [auto|manual] [hour]", file=sys.stderr)
+    print("usage: vendors.py list [hour] | resolve <vendor_id> [style_id] [auto|manual|loop] [hour]", file=sys.stderr)
     return 2
 
 
